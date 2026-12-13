@@ -38,30 +38,51 @@ function applyStationBranding(id: StationId) {
   document.getElementById('statusEn')!.textContent = `${st.cityEn}　/　LOADING…`
 }
 
-function waitForStationChoice(): Promise<StationId> {
+type MenuChoice = StationId | 'drive'
+
+function waitForStationChoice(): Promise<MenuChoice> {
+  const modeParam = params.get('mode')
   const param = params.get('station')
   const menu = document.getElementById('stationMenu')!
+  if (modeParam === 'drive') {
+    menu.classList.add('hidden')
+    document.body.classList.remove('picking')
+    return Promise.resolve('drive')
+  }
   if (param === 'tsurumi' || param === 'kawasaki') {
     menu.classList.add('hidden')
     document.body.classList.remove('picking')
     return Promise.resolve(param)
   }
   return new Promise(resolve => {
-    const pick = (id: StationId) => {
+    const pick = (choice: MenuChoice) => {
       menu.classList.add('hidden')
       document.body.classList.remove('picking')
       const url = new URL(location.href)
-      url.searchParams.set('station', id)
+      if (choice === 'drive') {
+        url.searchParams.delete('station')
+        url.searchParams.set('mode', 'drive')
+      } else {
+        url.searchParams.delete('mode')
+        url.searchParams.set('station', choice)
+      }
       history.replaceState(null, '', url)
-      resolve(id)
+      resolve(choice)
     }
     document.getElementById('pick-tsurumi')!.addEventListener('click', () => pick('tsurumi'), { once: true })
     document.getElementById('pick-kawasaki')!.addEventListener('click', () => pick('kawasaki'), { once: true })
+    document.getElementById('pick-drive')!.addEventListener('click', () => pick('drive'), { once: true })
   })
 }
 
 async function boot() {
   const chosen = await waitForStationChoice()
+  if (chosen === 'drive') {
+    document.title = 'Eki Sim — Drive Mode (Tsurumi → Kawasaki → Tōkyō)'
+    const { startDriveMode } = await import('./drive')
+    await startDriveMode()
+    return
+  }
   applyStationBranding(chosen)
   const ui=stationUI()
   try {

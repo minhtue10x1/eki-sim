@@ -39,6 +39,61 @@
     .station-card:hover,.station-card:focus-visible{transform:translateY(-3px);border-color:var(--card-accent);background:#1a2328f2;box-shadow:0 14px 36px #00000055}
     .station-card.tsurumi{--card-accent:#00a9e0;--card-sub:#7cd8ff}
     .station-card.kawasaki{--card-accent:#f68b1e;--card-sub:#ffbe76}
+    .station-card.drive{grid-column:1/-1;--card-accent:#2ecc71;--card-sub:#7dffb3;background:linear-gradient(135deg,#13221de6 0%,#151c20e6 100%)}
+    .station-card.drive .card-dot{background:linear-gradient(90deg,#00a9e0 0%,#f68b1e 50%,#2ecc71 100%);width:18px;border-radius:4px}
+
+    /* Drive Mode HUD (inspired by tokyo-subway-sim, ultra-lightweight) */
+    body.drive-mode #guide,body.drive-mode #timeBar,body.drive-mode #date,body.drive-mode #touchUI{display:none!important}
+    #driveHud{position:fixed;inset:0;z-index:12;pointer-events:none;font-family:"Yu Gothic UI",Meiryo,sans-serif}
+    #driveHud[hidden]{display:none}
+    .drv-card{pointer-events:auto;background:#0e1419cc;border:1px solid #ffffff26;border-radius:10px;backdrop-filter:blur(10px);box-shadow:0 6px 24px #0000004d;color:#f4f7f8}
+    .drv-tl{position:fixed;top:16px;left:16px;min-width:255px;padding:12px 15px;display:flex;flex-direction:column;gap:8px}
+    .drv-route-tag{font:700 10px/1 Arial,sans-serif;letter-spacing:.16em;color:#7dffb3;text-transform:uppercase}
+    .drv-next-row{display:flex;align-items:center;gap:10px}
+    .drv-code{font:800 12px/1 Arial,sans-serif;padding:5px 7px;border-radius:5px;border:2px solid #00a9e0;background:#f7f8f6;color:#121820}
+    .drv-next-name{font-size:17px;font-weight:700;letter-spacing:.04em}
+    .drv-meta{display:flex;justify-content:space-between;align-items:baseline;font:600 12px/1 ui-monospace,Consolas,monospace;color:#b8c7d0}
+    .drv-dist{font-size:18px;font-weight:700;color:#ffffff}
+    .drv-prog{height:4px;border-radius:2px;background:#ffffff1c;overflow:hidden}
+    #drvProgressFill{height:100%;width:0%;background:linear-gradient(90deg,#00a9e0,#f68b1e,#2ecc71);transition:width .15s linear}
+
+    .drv-tr{position:fixed;top:16px;right:16px;padding:8px 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    #drvClock{font:600 12px/1 ui-monospace,Consolas,monospace;color:#d6e2e8;padding:0 6px}
+    .drv-btn{padding:6px 10px;border-radius:6px;background:#ffffff14;border:1px solid #ffffff22;color:#f0f4f7;font-size:11.5px;font-weight:600;letter-spacing:.03em;cursor:pointer}
+    .drv-btn:hover:not(:disabled){background:#ffffff28;color:#fff}
+    .drv-btn:disabled{opacity:.42;cursor:not-allowed}
+    .drv-btn[aria-pressed=true]{background:#7dffb3;color:#082014;border-color:#7dffb3}
+    .drv-btn.eb{background:#b8221e;border-color:#ff6b6b;color:#fff}
+    .drv-btn.eb:hover{background:#d92c27}
+    .drv-btn.power{background:#0d6e44;border-color:#38d38d;color:#fff}
+    .drv-btn.brake{background:#9b4a14;border-color:#ff9f43;color:#fff}
+
+    .drv-bl{position:fixed;bottom:16px;left:16px;padding:12px 15px;display:flex;align-items:center;gap:16px}
+    .drv-spd-box{display:flex;align-items:baseline;gap:4px}
+    #drvSpeed{font:800 38px/1 ui-monospace,Consolas,monospace;color:#fff;min-width:68px;text-align:right}
+    #drvSpeed.over{color:#ff6b6b}
+    .drv-unit{font:600 11px Arial,sans-serif;color:#9eb0ba}
+    .drv-limit{width:38px;height:38px;border-radius:50%;border:3px solid #eb3b5a;background:#fff;color:#121820;display:grid;place-items:center;font:800 14px/1 Arial,sans-serif}
+    .drv-notch{min-width:44px;padding:6px 8px;border-radius:6px;text-align:center;font:800 15px/1 ui-monospace,Consolas,monospace;background:#ffffff1c;color:#fff}
+    .drv-notch[data-state=power]{background:#157a4a;color:#dcffe8}
+    .drv-notch[data-state=brake]{background:#b54e16;color:#ffe6d4}
+    .drv-stats{display:grid;grid-template-columns:auto auto;gap:3px 10px;font:600 11px/1.3 ui-monospace,Consolas,monospace;color:#a9bac4}
+    .drv-stats strong{color:#f4f7f8;text-align:right}
+
+    .drv-bc{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+    #drvPrompt{pointer-events:auto;padding:7px 14px;border-radius:20px;background:#0e1419dd;border:1px solid #7dffb355;color:#e7fff0;font-size:12px;font-weight:600;letter-spacing:.03em;white-space:nowrap;backdrop-filter:blur(10px)}
+    .drv-cams{pointer-events:auto;display:flex;gap:4px;padding:4px;border-radius:8px;background:#0e1419cc;border:1px solid #ffffff24}
+
+    .drv-br{position:fixed;bottom:16px;right:16px;padding:10px 12px;display:flex;flex-direction:column;gap:7px;min-width:215px}
+    .drv-row{display:flex;gap:6px}
+    .drv-row .drv-btn{flex:1;justify-content:center}
+    @media(max-width:860px){
+      .drv-bc{bottom:auto;top:76px}
+      #drvPrompt{font-size:11px;white-space:normal;text-align:center;max-width:calc(100vw - 24px)}
+      .drv-bl{gap:10px;padding:9px 11px}
+      #drvSpeed{font-size:28px;min-width:50px}
+      .drv-br{min-width:175px;padding:8px}
+    }
     .card-top{display:flex;align-items:center;gap:14px}
     .card-badge{flex:none;width:46px;height:46px;border-radius:8px;border:3px solid var(--card-accent);background:#f6f5f0;color:#121820;display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 12px/13px Arial,sans-serif}
     .card-badge b{font-size:19px;line-height:19px}
@@ -209,6 +264,32 @@
             <span>→</span>
           </div>
         </button>
+
+        <button class="station-card drive" id="pick-drive" type="button">
+          <div class="card-top">
+            <span class="card-badge">運転<b>SIM</b></span>
+            <div class="card-names">
+              <span class="card-ja">列車運転モード · Train Drive Mode</span>
+              <span class="card-en">鶴見 Tsurumi → 川崎 Kawasaki → 品川 Shinagawa → 東京 Tōkyō</span>
+            </div>
+          </div>
+          <div class="card-line"><span class="card-dot"></span><span>京浜東北・東海道線 回廊 · Lightweight 3D Cab Simulator</span></div>
+          <p class="card-desc">
+            <span lang="ja">超軽量3D運転シミュレーター。鶴見から川崎・多摩川橋梁・蒲田・大井町・品川・新橋を経て東京まで7駅を運転（手動運転 / Auto-Ride・ドア開閉・VVVF音対応）。</span>
+            <span lang="en">Ultra-lightweight 60 FPS 3D train driving mode from Tsurumi through Kawasaki, Tama River Bridge, Kamata, Ōimachi, Shinagawa &amp; Shimbashi to Tōkyō. Includes Manual &amp; Auto-Ride, Brake Assist, 3 cameras, and synthesized VVVF motor audio.</span>
+          </p>
+          <div class="card-tags">
+            <span class="card-tag">7 Stations (6.95 km)</span>
+            <span class="card-tag">Ultra-Light 60 FPS</span>
+            <span class="card-tag">Manual / Auto-Ride</span>
+            <span class="card-tag">VVVF Sound</span>
+          </div>
+          <div class="card-cta">
+            <span lang="ja">鶴見 → 東京 の運転を開始する</span>
+            <span lang="en">Start Driving: Tsurumi → Kawasaki → Tōkyō</span>
+            <span>→</span>
+          </div>
+        </button>
       </div>
       <div class="menu-foot">
         <span lang="ja">移動: WASD · 視点: マウス · 時間帯: 1〜4 / T · 駅変更: G</span>
@@ -299,6 +380,71 @@
       </div>
     </div>
   </div>
+  <!-- Drive Mode HUD Overlay -->
+  <div id="driveHud" hidden>
+    <div class="drv-card drv-tl">
+      <span class="drv-route-tag">TSURUMI → KAWASAKI → TŌKYŌ</span>
+      <div class="drv-next-row">
+        <span class="drv-code" id="drvNextCode">JT04</span>
+        <span class="drv-next-name" id="drvNextName">川崎 Kawasaki</span>
+      </div>
+      <div class="drv-meta">
+        <span>Next stop: <span class="drv-dist" id="drvDist">1.15 km</span></span>
+        <span id="drvGrade">+0.0‰</span>
+      </div>
+      <div class="drv-prog"><div id="drvProgressFill"></div></div>
+    </div>
+
+    <div class="drv-card drv-tr">
+      <span id="drvClock">--:--:-- JST</span>
+      <button class="drv-btn" id="drvSimSpeedBtn" type="button">1×</button>
+      <button class="drv-btn" id="drvTimeBtn" type="button">Day</button>
+      <button class="drv-btn" id="drvMuteBtn" type="button" aria-pressed="false">Sound</button>
+      <button class="drv-btn" id="drvMenuBtn" type="button">Menu [G]</button>
+    </div>
+
+    <div class="drv-card drv-bl">
+      <div class="drv-spd-box">
+        <span id="drvSpeed">0</span>
+        <span class="drv-unit">km/h</span>
+      </div>
+      <div class="drv-limit" id="drvLimit" title="Speed limit">95</div>
+      <div class="drv-notch" id="drvNotch" data-state="brake">B3</div>
+      <div class="drv-stats">
+        <span>Target</span><strong id="drvTarget">95 km/h</strong>
+        <span>Braking</span><strong id="drvBraking">0 m</strong>
+      </div>
+    </div>
+
+    <div class="drv-bc">
+      <div id="drvPrompt">Doors open (Right) · Press [Space] to close doors &amp; depart</div>
+      <div class="drv-cams">
+        <button class="drv-btn" data-cam="cab" type="button" aria-pressed="true">1 Cab</button>
+        <button class="drv-btn" data-cam="front" type="button" aria-pressed="false">2 Front</button>
+        <button class="drv-btn" data-cam="chase" type="button" aria-pressed="false">3 Chase</button>
+      </div>
+    </div>
+
+    <div class="drv-card drv-br">
+      <div class="drv-row">
+        <button class="drv-btn" id="drvAutoBtn" type="button" aria-pressed="false">Manual Drive</button>
+        <button class="drv-btn" id="drvAssistBtn" type="button" aria-pressed="true">Assist</button>
+      </div>
+      <div class="drv-row">
+        <button class="drv-btn" id="drvDoorsBtn" type="button" aria-pressed="true">Close Doors [Space]</button>
+      </div>
+      <div class="drv-row">
+        <button class="drv-btn brake" id="drvBrakeBtn" type="button">Brake [S]</button>
+        <button class="drv-btn" id="drvCoastBtn" type="button">N</button>
+        <button class="drv-btn power" id="drvPowerBtn" type="button">Power [W]</button>
+      </div>
+      <div class="drv-row">
+        <button class="drv-btn eb" id="drvEbBtn" type="button">EB [B]</button>
+        <button class="drv-btn" id="drvHornBtn" type="button">Horn [H]</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
