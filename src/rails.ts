@@ -3,6 +3,7 @@ import { box, label, paint, rod, slab } from './parts'
 import { face } from './railsArt'
 import { buildGates } from './railsGates'
 import { buildTrack } from './railsTrack'
+import { getStation } from './stationConfig'
 
 const shell = paint(0x898a81, .65, .36)
 const angleIron = paint(0x59554d, .72, .44)
@@ -156,7 +157,7 @@ function signal(group: Group, plates: ReturnType<typeof label>, index: number) {
 }
 
 export function buildRails(scene: Group) {
-  buildGates(scene)
+  if (getStation().hasPlatformGates) buildGates(scene)
   buildTrack(scene)
   for (let i = -6; i <= 6; i++) {
     const z = 30 * i

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { BVHShaderGLSL as glsl, MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, SAH } from 'three-mesh-bvh'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import { buildModel, futureModel } from '../src/model'
+import { buildModel } from '../src/model'
 import { trackLevel, waterExtinction } from '../src/waterline'
 import { batchScene } from '../src/batch'
 import { sunDir, solarPower, summerSun, summerPower, cells, origin, pitch, skyGLSL } from '../src/daylight'
@@ -177,7 +177,7 @@ async function bake() {
   ])
   sky.wrapS=T.RepeatWrapping
   const raw=await buildModel()
-  const model=await (future?futureModel(raw):batchScene(raw))
+  const model=await batchScene(raw)
   const {bvh,paint}=geometryOf(model,future)
   const dir=new Float32Array(rays*4)
   for(let i=0;i<rays;i++){

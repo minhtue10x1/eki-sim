@@ -1,6 +1,7 @@
 import { ImageLoader } from 'three'
 import { label, random } from './parts'
 import { rect, txt, ink, mincho, white, orange, type Page } from './stationArt'
+import { isKawasaki } from './stationConfig'
 
 function paper(c: Page) {
   const rand = random(207)
@@ -67,10 +68,11 @@ function fareMap() {
       txt(c,name,x,y,18)
     }
     rect(c,'#d1212c',158,302,118,49,9)
-    txt(c,'高円寺',217,326,31,white)
+    const kw = isKawasaki()
+    txt(c, kw ? '川崎' : '鶴見', 217, 326, 31, white)
     rect(c,'#d1212c',211,339,12,45)
     rect(c, blue, 0, 935, 800, 165)
-    txt(c,'中央線  快速',173,991,36,white)
+    txt(c, isKawasaki() ? '東海道線' : '京浜東北線', 173, 991, 36, white)
     txt(c,'のりかえ案内    Transfer Guide',536,989,28,white)
     txt(c,'中央・総武線（各駅停車）は１・２番線です',387,1052,24,white)
     paper(c)
@@ -87,14 +89,14 @@ function festival() {
       rect(c,ink,x-48,y-137,96,279)
       rect(c,red,x-61,y-116,122,234,53)
       for(let i=-8;i<=8;i++) rect(c,'#712a224c',x-51,y+i*13,102,3)
-      vertical(c,'高円寺',x,y-52,45,'#ffebc5')
+      vertical(c, isKawasaki() ? '川崎' : '鶴見', x, y-52, 45, '#ffebc5')
     }
-    txt(c,'TOKYO  KOENJI  AWA-ODORI',400,442,38,blue)
-    txt(c,'東京 高円寺',400,565,121,blue,700,mincho)
+    txt(c, isKawasaki() ? 'KAWASAKI  DAISHI  FESTIVAL' : 'YOKOHAMA  TSURUMI  FESTIVAL', 400, 442, 34, blue)
+    txt(c, isKawasaki() ? '川崎 大師' : '横浜 鶴見', 400, 565, 121, blue, 700, mincho)
     txt(c,'阿波おどり',400,731,141,red,700,mincho)
     rect(c,blue,0,843,800,257)
     txt(c,'8.29 土  ‒  30 日',400,931,85,white)
-    txt(c,'午後５時から８時　高円寺駅周辺',400,1028,34,white)
+    txt(c, isKawasaki() ? '午後５時から８時　川崎駅周辺' : '午後５時から８時　鶴見駅周辺', 400, 1028, 34, white)
     paper(c)
   },.11)
 }
@@ -129,7 +131,7 @@ export async function posters() {
     rect(c,'#c32815',639,323,98,435)
     vertical(c,'旨辛味噌',687,425,64,white)
     txt(c,'麺処　杉の家',329,924,78,white,700,mincho)
-    txt(c,'高円寺駅南口より徒歩１分',311,1028,34,white)
+    txt(c, isKawasaki() ? '川崎駅北口より徒歩１分' : '鶴見駅東口より徒歩１分', 311, 1028, 34, white)
     txt(c,'年中無休',670,1028,30,'#ffc756')
     paper(c)
   },.13)

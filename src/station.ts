@@ -5,6 +5,7 @@ import { sheet, group, rect, txt, mincho, ink } from './stationArt'
 import { installSigns } from './stationSigns'
 import { installVending } from './stationDrinks'
 import { posters } from './stationPrint'
+import { isKawasaki } from './stationConfig'
 import { yieldPage } from './startup'
 
 const metal = paint(0x989c9a,.34,.72)
@@ -14,6 +15,9 @@ const rubber = paint(0x282928,.6,.12)
 const ochre = paint(0xc47732,.34,.055)
 const amber = paint(0xd38f43,.35,.05)
 const straw = paint(0xcead79,.4,.055)
+const navySeat = paint(0x2a455e,.36,.08)
+const forestSeat = paint(0x1f5f3c,.36,.08)
+const slateTrim = paint(0x2b3137,.44,.48)
 
 function display(parent: Group,z: number, papers: Material[], index: number) {
   if(parent.position.x===0)block(0,z,.55,1.997)
@@ -115,7 +119,9 @@ function seating(parent: Group, z: number, count: number, seat: BufferGeometry, 
     box(row,metal,0,.342,.373,length+.038,.019,.025)
     for(let i=0;i<count;i++) {
       const x=(i-(count-1)*.5)*.53
-      const mesh=new Mesh(seat,i===0||i===count-1?tint:((i+side)%2 ? ochre:amber))
+      const primary = isKawasaki() ? navySeat : ochre
+      const secondary = isKawasaki() ? forestSeat : amber
+      const mesh=new Mesh(seat,i===0||i===count-1?tint:((i+side)%2 ? primary:secondary))
       mesh.position.set(x,0,0)
       row.add(mesh)
       box(row,steel,x,.386,.245,.285,.044,.199)
@@ -137,9 +143,9 @@ function seating(parent: Group, z: number, count: number, seat: BufferGeometry, 
 function newspaper(g: Group) {
   const print = label(480,680,c=>{
     rect(c,'#cec7b3',0,0,480,680)
-    txt(c,'中 央 日 報',242,64,73,ink,700,mincho)
+    txt(c,'神 奈 川 日 報',242,64,62,ink,700,mincho)
     rect(c,ink,18,119,444,3)
-    txt(c,'夕刊   文化・芸能      東京版',239,148,23)
+    txt(c,'夕刊   横浜・鶴見版    京浜エリア',239,148,22)
     rect(c,ink,18,172,444,6)
     rect(c,'#75838a',32,195,197,133)
     rect(c,'#333837',32,275,197,53)
@@ -148,7 +154,7 @@ function newspaper(g: Group) {
       const n=rand()*80
       rect(c,i%2?'#323736':'#656560',33+i*6,289-n,8,n)
     }
-    Array.from('商店街に夏の足音').forEach((ch,i)=>txt(c,ch,398,234+i*53,51,ink,700,mincho))
+    Array.from('鶴見の街に夏の足音').forEach((ch,i)=>txt(c,ch,398,234+i*50,48,ink,700,mincho))
     for(let x=24;x<338;x+=20) {
       for(let y=x<230?356:204;y<645;y+=15) {
         if(rand()>.1) rect(c,'#504a40',x,y,12,rand()*6+4)
@@ -180,22 +186,97 @@ function umbrella(g: Group,x: number,z: number, rotation: number) {
   u.add(new Mesh(new TubeGeometry(curve,16,.012,8,false),tip))
 }
 
-export async function buildStation(scene: Group,local: Group) {
+// Iconic Tōkaidō Line platform Green Car Suica Ticket Kiosk (グリーン券売機)
+function greenCarKiosk(parent: Group, z: number) {
+  block(0, z, .95, .95)
+  const g = group(parent, 0, 0, z, Math.PI / 2)
+  const greenBody = paint(0x0f753e, .38, .22)
+  const kioskScreen = label(512, 384, c => {
+    rect(c, '#0e3322', 0, 0, 512, 384)
+    rect(c, '#158f4c', 0, 0, 512, 74)
+    txt(c, 'Suica グリーン券', 256, 38, 38, '#ffffff')
+    rect(c, '#f68b1e', 28, 102, 212, 110, 14)
+    txt(c, '東京・品川方面', 134, 158, 28, '#ffffff')
+    rect(c, '#1e88c8', 272, 102, 212, 110, 14)
+    txt(c, '横浜・熱海方面', 378, 158, 28, '#ffffff')
+    rect(c, '#1c4d35', 28, 240, 456, 110, 14)
+    txt(c, 'ICカードをタッチしてください', 256, 296, 27, '#d4ffd8')
+  }, 1.55)
+  const header = label(512, 160, c => {
+    rect(c, '#0c6b38', 0, 0, 512, 160)
+    rect(c, '#f68b1e', 0, 144, 512, 16)
+    txt(c, 'グリーン券売機', 256, 62, 54, '#ffffff')
+    txt(c, 'GREEN CAR TICKETS', 256, 118, 28, '#d4ffd8')
+  }, 1.1)
+  box(g, slateTrim, 0, .92, 0, .86, 1.84, .68)
+  box(g, greenBody, 0, 1.98, 0, .90, .32, .72)
+  for (const s of [-1, 1]) {
+    const face = group(g, 0, 0, s * .345, s > 0 ? 0 : Math.PI)
+    sheet(face, header, 0, 1.98, .02, .84, .26)
+    box(face, metal, 0, 1.18, .01, .72, .96, .03)
+    sheet(face, kioskScreen, 0, 1.36, .03, .56, .42)
+    box(face, paint(0x2196f3, .25, .2, 1.2), -.16, .95, .04, .18, .18, .02) // IC reader pad
+    box(face, rubber, .18, .95, .03, .22, .06, .02) // receipt slot
+  }
+}
+
+// Modern glass-and-steel platform waiting shelter (待合室) for Kawasaki hub
+function waitingShelter(parent: Group, z: number) {
+  block(0, z, 1.85, 5.4)
+  const g = group(parent, 0, 0, z)
+  const frameMat = paint(0x2b3238, .42, .52)
+  const glassMat = paint(0x223b44, .12, .45)
+  glassMat.transparent = true
+  glassMat.opacity = .36
+  glassMat.depthWrite = false
+  const interiorLight = paint(0xfff6e5, .3, .05, 3.2)
+  const headerSign = label(768, 140, c => {
+    rect(c, '#1c2329', 0, 0, 768, 140)
+    rect(c, '#f68b1e', 0, 124, 768, 16)
+    txt(c, '待 合 室   WAITING ROOM', 384, 64, 50, '#f4f7f5')
+  }, .9)
+  // Roof & base
+  box(g, frameMat, 0, 2.52, 0, 1.84, .18, 5.2)
+  box(g, interiorLight, 0, 2.41, 0, .42, .03, 4.4)
+  for (const s of [-1, 1]) {
+    sheet(g, headerSign, s * .93, 2.52, 0, 2.4, .42, s * Math.PI / 2)
+    // Corner posts
+    for (const tz of [-2.52, -.85, .85, 2.52]) {
+      box(g, frameMat, s * .88, 1.25, tz, .08, 2.5, .08)
+    }
+    // Side glass panels (leave middle bay open as entrance)
+    for (const tz of [-1.68, 1.68]) {
+      box(g, glassMat, s * .88, 1.25, tz, .02, 2.32, 1.6)
+      box(g, paint(0xf68b1e, .4, .1), s * .88, 1.12, tz, .03, .06, 1.6)
+    }
+    // End glass walls
+    box(g, glassMat, 0, 1.25, s * 2.52, 1.72, 2.32, .02)
+    // Interior wooden bench along end walls
+    box(g, paint(0xa67c52, .55, .05), 0, .46, s * 2.05, 1.48, .08, .44)
+    box(g, frameMat, 0, .23, s * 2.05, 1.38, .44, .34)
+  }
+}
+
+export async function buildStation(scene: Group) {
   const prints = await posters()
   await yieldPage()
   const g = group(scene,0,0,0)
-  g.name = '高円寺・駅設備'
+  g.name = isKawasaki() ? '川崎・駅設備' : '鶴見・駅設備'
   installSigns(g)
   await yieldPage()
   installVending(g)
   await yieldPage()
   const seat=shell()
-  for(const z of [-44,-20,-4,28,44]) seating(local,z,6,seat,straw)
-  for(const [i,z] of [-35,-28,-11,5,12,20,35].entries())display(local,z,prints,i%4)
-  for (const z of [-43.84,-34.8,-4,20.33,35.7,45.6]) seating(g,z,5,seat,z<0 ? straw:amber)
+  const kawasaki = isKawasaki()
+  const seatZones = kawasaki ? [-43.84,-4,20.33,35.7,45.6] : [-43.84,-34.8,-4,20.33,35.7,45.6]
+  for (const z of seatZones) seating(g,z,5,seat,kawasaki ? forestSeat : (z<0 ? straw:amber))
+  if (kawasaki) {
+    greenCarKiosk(g, 6.2)
+    waitingShelter(g, -31.5)
+  }
   newspaper(g)
   umbrella(g,.394,7.917,-.3)
   umbrella(g,-.171,-2.483,-Math.PI/2)
-  const locations=[-38.12,-21.67,-6.56,1.52,12.68,27.4,42.41]
+  const locations = kawasaki ? [-38.12,-21.67,-6.56,12.68,27.4,42.41] : [-38.12,-21.67,-6.56,1.52,12.68,27.4,42.41]
   locations.forEach((z,i)=>display(g,z,prints,(i*3+2)%4))
 }

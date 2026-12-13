@@ -2,6 +2,7 @@ import { DoubleSide, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, PlaneGe
 import { box, label, paint, rod } from './parts'
 import { concrete, paving } from './surface'
 import { texture } from './cityAtlas'
+import { isKawasaki } from './stationConfig'
 
 type Random = () => number
 
@@ -221,7 +222,7 @@ function shoppingStreet(scene: Group) {
     mesh.position.set(0, y, .62)
     g.add(mesh)
   }
-  letters('高円寺', '#cb501f', 2.14, .76, 1.67)
+  letters(isKawasaki() ? '川崎' : '鶴見', isKawasaki() ? '#f68b1e' : '#0089c4', 2.14, .76, 1.67)
   letters('純情商店街', '#0085a8', 4.57, .82, .82)
 }
 

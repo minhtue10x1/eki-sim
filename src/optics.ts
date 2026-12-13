@@ -6,14 +6,11 @@ import {
   screenCoordinate, select, sin, smoothstep, step, texture, textureLoad, uniform,
   uv, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
-import { sunDir, summerSun, nose, trainLength } from './daylight'
-import { transit, reveal, collapse } from './transit'
-import { createTimeFrontTSL } from './chronology'
-import { createShallowsTSL, reflectionView } from './water'
-import { ripples } from './waterline'
+import { sunDir, nose, trainLength } from './daylight'
+import { transit } from './transit'
+import { timeOfDay } from './timeOfDay'
 import { gpuReady, uploadCanvases } from './startup'
 import { isMobile } from './device'
-import type { AgeMaps } from './patina'
 
 function makeTarget(useRG11B10:boolean, depthBuffer=false, alpha=false) {
   const rg11=!alpha && useRG11B10
@@ -37,13 +34,13 @@ const HALTON:readonly [number,number][]=[
 ]
 
 type World={scene:T.Scene,sun:T.DirectionalLight}
-export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, current:World, future:World, weather:AgeMaps) {
+export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, current:World) {
   const useRG11B10=renderer.hasFeature('rg11b10ufloat-renderable')
   const frame=makeTarget(useRG11B10,true,true)
   frame.depthTexture=new T.DepthTexture(1,1,T.FloatType)
   const taaHistory=[makeTarget(useRG11B10),makeTarget(useRG11B10)]
   // Resolve scene depth once into a 1x R32F linear view-depth buffer (-p.z)
-  // so AO, SSR, TRAA, shafts and motion blur share one format and skip per-tap unprojection.
+  // so AO, TRAA, shafts and motion blur share one format and skip per-tap unprojection.
   const linearZ=new T.RenderTarget(1,1,{
     depthBuffer:false,samples:0,format:T.RedFormat,type:T.FloatType,
     minFilter:T.NearestFilter,magFilter:T.NearestFilter
@@ -59,9 +56,6 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
     minFilter:T.NearestFilter,magFilter:T.NearestFilter
   })
   const blur=Array.from({length:5},()=>makeTarget(useRG11B10))
-  const flooded=makeTarget(useRG11B10,false,true)
-  const present=makeTarget(useRG11B10,false,true)
-  const ruins=makeTarget(useRG11B10,false,true)
 
   const px=uniform(new T.Vector2())
   const res=uniform(new T.Vector2(1,1))
@@ -78,8 +72,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
   const sunDirU=uniform(sunDir.clone())
   const shadowTex=texture(current.sun.shadow.map!.depthTexture!)
   const worldToSun=uniform(current.sun.shadow.matrix.clone())
-  const abandoned=uniform(0)
-  const toSRGB=uniform(1)
+  const shaftStrengthU=uniform(1)
+  const bloomGainU=uniform(.105)
+  const nightU=uniform(0)
 
   const downTexel=uniform(new T.Vector2())
   const downFrame=texture(frame.texture)
@@ -97,8 +92,6 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
   const sunUV=uniform(screenSun)
   const previousView=uniform(previous)
   const deltaU=uniform(0)
-  const still=new T.Vector4(-1,0,0,0)
-  const transitU=uniform(still.clone())
 
   const rtUV=(u:any)=>vec2(u.x,u.y.oneMinus())
   const stNode=()=>vec2(uv().x,uv().y.oneMinus())
@@ -227,8 +220,9 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
       u.addAssign(stepSun)
     })
     const phase=float(1).div(float(.056).add(max(0,float(1).sub(dot(viewLocal,sunDirViewU)))))
-    const fog=lit.div(32).mul(d).mul(float(.00052).add(phase.mul(.0004)))
-    return vec4(mix(vec3(1,.557,.187),vec3(.94,.98,.89),abandoned).mul(fog),p.z.negate())
+    const fog=lit.div(32).mul(d).mul(float(.00052).add(phase.mul(.0004))).mul(shaftStrengthU)
+    const shaftColor=mix(vec3(1,.557,.187),vec3(.92,.96,1),timeOfDay.skyWeights.x.add(timeOfDay.skyWeights.y))
+    return vec4(shaftColor.mul(fog),p.z.negate())
   })())
 
   // Bloom downsample passes (separate first-stage threshold to avoid per-tap branch on levels 1..4)
@@ -247,17 +241,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
   const blurFirst=makeBlur(true)
   const blurNext=makeBlur(false)
 
-  const reflected=reflectionView(weather.bank,useRG11B10)
-  const dryTex=texture(frame.texture)
-  const water=quad(createShallowsTSL({
-    st:stNode(),point,readLinearZ,contact,rtUV,cameraWorld,projScale,sunDir:sunDirU,shadowTex,worldToSun,
-    time:timeU,erosion:weather.erosion,bank:weather.bank,waves:weather.waves,steps:ripples,
-    trackMirror:reflected.trackMirror,puddleMirror:reflected.puddleMirror,
-    stationProbe:future.scene.environment!,dry:dryTex
-  }))
-
   const sceneHDR=texture(frame.texture)
-  const floodedTex=texture(flooded.texture)
   const taaCurTex=texture(frame.texture)
   const taaHistTex=texture(taaHistory[0].texture)
   const blurTex=blur.map(rt=>texture(rt.texture))
@@ -340,8 +324,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
       const ndcUnj=dilatedU.mul(2).sub(1).sub(jitterNDC)
       const pView=vec3(ndcUnj.mul(projScale).mul(bestD),bestD.negate())
       const world=cameraWorld.mul(vec4(pView,1)).xyz.toVar()
-      const onCar=abandoned.lessThan(.5)
-        .and(abs(world.x.add(5.99)).lessThan(1.55))
+      const onCar=abs(world.x.add(5.99)).lessThan(1.55)
         .and(world.z.lessThan(nose))
         .and(world.z.greaterThan(nose.sub(trainLength)))
         .and(world.y.greaterThan(-.9))
@@ -392,8 +375,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
   // Camera film pass
   const expose=Fn(([u,pos,center]:[any,any,any])=>{
     const world=cameraWorld.mul(vec4(pos,1)).xyz.toVar()
-    const onCar=abandoned.lessThan(.5)
-      .and(abs(world.x.add(5.99)).lessThan(1.55))
+    const onCar=abs(world.x.add(5.99)).lessThan(1.55)
       .and(world.z.lessThan(nose))
       .and(world.z.greaterThan(nose.sub(trainLength)))
       .and(world.y.greaterThan(-.9))
@@ -456,22 +438,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
     const r2=dot(lens,lens)
     const warped=lens.mul(float(.935).add(r2.mul(.032)))
     const u=warped.mul(.5).add(.5).toVar()
-    const ca=warped.mul(r2).mul(float(.00037).add(motionU.mul(.00014))).toVar()
-    const night=transitU.y
-    const pulse=float(0).toVar()
-    If(transitU.x.greaterThan(0),()=>{
-      const beat=transitU.x.sub(reveal)
-      const snap=transitU.x.sub(collapse)
-      const age=select(beat.greaterThan(6),snap,beat)
-      const source=select(sunUV.z.greaterThan(.04),clamp(sunUV.xy,vec2(-.3),vec2(1.3)),vec2(.5))
-      const radial=u.sub(source)
-      const r=length(radial.mul(vec2(px.y.div(px.x),1)))
-      const wave=r.sub(age.mul(2.76)).mul(11)
-      pulse.assign(smoothstep(-.16,.012,age).mul(exp(max(0,age).mul(-6.8))))
-      const shell=exp(abs(wave).negate()).mul(smoothstep(-.04,.06,age)).mul(smoothstep(.27,.82,age).oneMinus())
-      u.addAssign(radial.mul(shell).mul(.024).add(lens.mul(pulse).mul(.011)).sub(lens.mul(transitU.z).mul(.008)))
-      ca.addAssign(radial.mul(shell).mul(.008).add(lens.mul(pulse).mul(.003)))
-    })
+    const ca=warped.mul(r2).mul(float(.00037).add(motionU.mul(.00014)))
     const uvRT=rtUV(u)
     const centerSample=sceneHDR.sample(uvRT).level(lod0)
     const pixel=vec3(
@@ -481,56 +448,37 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
     ).toVar()
     const p=point(u).toVar()
     If(hasMotionU.greaterThan(.5),()=>{pixel.assign(expose(u,p,pixel))})
-    If(abandoned.lessThan(.5),()=>{pixel.assign(contact(pixel,u,p))})
+    pixel.assign(contact(pixel,u,p))
     const flare=blurTex[0].sample(uvRT).level(lod0).rgb.mul(.25)
       .add(blurTex[1].sample(uvRT).level(lod0).rgb.mul(.23))
       .add(blurTex[2].sample(uvRT).level(lod0).rgb.mul(.22))
       .add(blurTex[3].sample(uvRT).level(lod0).rgb.mul(.3))
       .add(blurTex[4].sample(uvRT).level(lod0).rgb.mul(.35))
     const beam=sampleBilateralVolume(u,p.z.negate())
-    const voidMask=float(0).toVar()
-    If(night.greaterThan(0),()=>{
-      const view=normalize(vec3(mat3(cameraWorld).mul(p)))
-      const center=normalize(sunDirU.add(vec3(.041,.061,.03).mul(transitU.z)))
-      voidMask.assign(night.mul(smoothstep(.099,.143,length(view.sub(center)).div(max(.001,transitU.z))).oneMinus()))
-    })
-    const bloomGain=float(.105).add(night.mul(.046)).sub(abandoned.mul(.042))
-    const beamTint=mix(vec3(float(1).sub(abandoned.mul(.18))),vec3(.42,.17,.074).mul(transitU.z),night)
-    pixel.addAssign(float(1).sub(voidMask.mul(.94)).mul(flare.mul(bloomGain).add(beam.mul(beamTint))))
-    pixel.addAssign(night.oneMinus().mul(sunlight(u)).mul(mix(vec3(1),vec3(.71,1.26,2.1),abandoned)).add(vec3(.19,.154,.102).mul(pulse)))
-    pixel.mulAssign(float(1).sub(float(.204).sub(abandoned.mul(.095)).mul(r2)))
+    pixel.addAssign(flare.mul(bloomGainU).add(beam))
+    pixel.addAssign(nightU.oneMinus().mul(sunlight(u)))
+    pixel.mulAssign(float(1).sub(float(.204).mul(r2)))
     const tone=shoulder(pixel.mul(exposureU)).toVar()
     const luma=dot(tone,vec3(.23,.69,.08))
-    tone.assign(mix(vec3(luma),tone,mix(.868,1.086,abandoned)))
-    tone.mulAssign(mix(vec3(1),mix(vec3(.78,.996,1.17),vec3(1.014,1.005,.978),smoothstep(.03,.55,luma)),abandoned))
-    tone.addAssign(vec3(.0015,.006,.012).add(vec3(.006,.012,.013).mul(abandoned)).mul(smoothstep(0,.32,luma).oneMinus()))
+    tone.assign(mix(vec3(luma),tone,mix(.92,.96,nightU)))
+    tone.addAssign(vec3(.0015,.006,.012).mul(smoothstep(0,.32,luma).oneMinus()))
     const linearOut=max(tone,vec3(0))
-    const depth=select(abandoned.greaterThan(.5),floodedTex.sample(uvRT).level(lod0).a,max(1,p.z.negate()))
     const srgbOut:any=sRGBTransferOETF(linearOut)
-    const encoded:any=select(toSRGB.greaterThan(.5),srgbOut,linearOut)
     const grain=noise(fragCoord().add(fract(timeU.mul(13)).mul(243))).sub(.5)
-    const finalRGB=encoded.add(grain.mul(float(.025).sub(luma.mul(.012)).sub(abandoned.mul(.009))))
-    return vec4(finalRGB,depth)
+    const finalRGB=srgbOut.add(grain.mul(float(.022).sub(luma.mul(.01))))
+    return vec4(finalRGB,1)
   })())
 
-  const crossing=quad(createTimeFrontTSL(
-    stNode(),rtUV,present.texture,ruins.texture,weather.erosion,transit.age,timeU
-  ))
+  let taaIndex=0, taaFrame=0, taaInit=true
 
-  let taaIndex=0, taaFrame=0, taaLastEra=-1
-
-  function renderWorld(world:World,output:T.RenderTarget|null) {
-    const after=world===future
-    const singleEra=output===null
-    const eraId=after?1:0
-    const resetTAA=!singleEra || taaLastEra!==eraId
-    sunDirU.value.copy(after?summerSun:sunDir)
+  function renderWorld(world:World) {
+    sunDirU.value.copy(sunDir)
     shadowTex.value=world.sun.shadow.map!.depthTexture!
     worldToSun.value.copy(world.sun.shadow.matrix)
-    transitU.value.copy(after?still:transit.field.value)
-    abandoned.value=after?1:0
-    exposureU.value=after?1.15:1.08
-    toSRGB.value=output===null?1:0
+    exposureU.value=timeOfDay.exposure
+    bloomGainU.value=timeOfDay.bloomGain
+    shaftStrengthU.value=timeOfDay.shaftStrength
+    nightU.value=timeOfDay.skyWeights.value.w
     const pe=camera.projectionMatrix.elements
     projScale.value.set(camera.projectionMatrixInverse.elements[0],camera.projectionMatrixInverse.elements[5])
     // Precompute view-space sun projection and motion flag once on CPU (unjittered).
@@ -549,16 +497,13 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
     currentVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     let moved=false
     for(let i=0;i<16;i++)if(currentVP.elements[i]!==previous.elements[i]){moved=true;break}
-    hasMotionU.value=moved||(!after&&transit.running&&transit.velocity.value!==0)?1:0
+    hasMotionU.value=moved||(transit.running&&transit.velocity.value!==0)?1:0
 
-    let jx=0, jy=0
-    if(singleEra){
-      const [hx,hy]=HALTON[taaFrame&7]
-      jx=hx*2*px.value.x
-      jy=hy*2*px.value.y
-      pe[8]=jx; pe[9]=jy
-      taaFrame++
-    }
+    const [hx,hy]=HALTON[taaFrame&7]
+    const jx=hx*2*px.value.x
+    const jy=hy*2*px.value.y
+    pe[8]=jx; pe[9]=jy
+    taaFrame++
     jitterNDC.value.set(jx,jy)
     renderer.setRenderTarget(frame)
     renderer.render(world.scene,camera)
@@ -568,39 +513,29 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
     resolveZ.render(renderer)
     renderer.setRenderTarget(aoRT)
     aoPass.render(renderer)
-    if(after){
-      reflected.draw(renderer,world.scene,camera,timeU.value)
-      renderer.setRenderTarget(flooded)
-      water.render(renderer)
-    }
     renderer.setRenderTarget(rays)
     volume.render(renderer)
-    const rawRadiance=after?flooded:frame
-    let radiance=rawRadiance
-    if(singleEra){
-      const histSrc=taaHistory[taaIndex]
-      const histDst=taaHistory[1-taaIndex]
-      taaCurTex.value=rawRadiance.texture
-      taaHistTex.value=histSrc.texture
-      taaResetU.value=resetTAA?1:0
-      renderer.setRenderTarget(histDst)
-      taaPass.render(renderer)
-      taaIndex=1-taaIndex
-      taaLastEra=eraId
-      radiance=histDst
-    }else{
-      taaLastEra=-1
-    }
-    sceneHDR.value=radiance.texture
-    let src=radiance
+
+    const histSrc=taaHistory[taaIndex]
+    const histDst=taaHistory[1-taaIndex]
+    taaCurTex.value=frame.texture
+    taaHistTex.value=histSrc.texture
+    taaResetU.value=taaInit?1:0
+    taaInit=false
+    renderer.setRenderTarget(histDst)
+    taaPass.render(renderer)
+    taaIndex=1-taaIndex
+
+    sceneHDR.value=histDst.texture
+    let src=histDst
     for(const rt of blur) {
       downTexel.value.set(1/src.width,1/src.height)
       downFrame.value=src.texture
       renderer.setRenderTarget(rt)
-      ;(src===radiance?blurFirst:blurNext).render(renderer)
+      ;(src===histDst?blurFirst:blurNext).render(renderer)
       src=rt
     }
-    renderer.setRenderTarget(output)
+    renderer.setRenderTarget(null)
     film.render(renderer)
   }
 
@@ -618,10 +553,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
       aoRes.value.set(aoW,aoH)
       aoMaxCoord.value.set(aoW-1,aoH-1)
       aoRT.setSize(aoW,aoH)
-      for(const rt of [frame,linearZ,present,ruins,flooded,...taaHistory])rt.setSize(width,height)
-      taaLastEra=-1
-      reflected.track.setSize(Math.ceil(width*.75),Math.ceil(height*.75))
-      reflected.puddle.setSize(Math.ceil(width*.54),Math.ceil(height*.54))
+      for(const rt of [frame,linearZ,...taaHistory])rt.setSize(width,height)
+      taaInit=true
       const raysW=Math.ceil(width/4), raysH=Math.ceil(height/4)
       raysRes.value.set(raysW,raysH)
       raysMaxCoord.value.set(raysW-1,raysH-1)
@@ -632,33 +565,20 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
       renderer.setRenderTarget(frame)
       const canvases=uploadCanvases(renderer,current.scene)
       await renderer.compileAsync(current.scene,camera)
-      await renderer.compileAsync(future.scene,camera)
       renderer.setRenderTarget(null)
       await canvases
       progress(1)
-      renderWorld(current,present)
+      renderWorld(current)
       await gpuReady(renderer)
       progress(2)
-      renderWorld(future,ruins)
-      await gpuReady(renderer)
-      progress(3)
-      renderer.setRenderTarget(null)
-      crossing.render(renderer)
       previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
-      await gpuReady(renderer)
+      progress(3)
     },
     draw(t:number,motion:number){
       deltaU.value=t-timeU.value
       timeU.value=t
       motionU.value=motion
-      const age=transit.age.value
-      if(age===0||age===1) renderWorld(age===0?current:future,null)
-      else{
-        renderWorld(current,present)
-        renderWorld(future,ruins)
-        renderer.setRenderTarget(null)
-        crossing.render(renderer)
-      }
+      renderWorld(current)
       previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     }
   }

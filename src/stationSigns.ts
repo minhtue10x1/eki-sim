@@ -1,29 +1,33 @@
 import { type Group, type Material } from 'three'
 import { box, rod, slab, paint, label, signFaceDepth } from './parts'
-import { group, sheet, txt, rect, ink, orange, white, type Page } from './stationArt'
+import { group, sheet, txt, rect, ink, white, type Page } from './stationArt'
+import { getStation, isKawasaki } from './stationConfig'
 
 const silver = paint(0xa9aeab, .41, .65)
 const trim = paint(0x494d4e, .49, .46)
+const darkTrim = paint(0x23272b, .42, .52)
 const seal = paint(0x191e1e, .47)
 const frame = paint(0xe0ddd2, .44, .28)
 
-function number(c: Page, no: string, x: number, y: number, s: number) {
+function number(c: Page, no: string, x: number, y: number, s: number, code?: string, color?: string) {
+  const st = getStation()
   const a = s / 2
-  rect(c, orange, x - a, y - a, s, s, .15*s)
-  rect(c, white, x - .78*a, y - .78*a, s*.78, s*.78, .06*s)
-  txt(c, 'JC', x, y - .175*s, s*.26)
-  txt(c, no, x, y + .155*s, s*.405)
+  rect(c, color ?? st.accentHex, x - a, y - a, s, s, .15 * s)
+  rect(c, white, x - .78 * a, y - .78 * a, s * .78, s * .78, .06 * s)
+  txt(c, code ?? st.codePrefix, x, y - .175 * s, s * .26)
+  txt(c, no, x, y + .155 * s, s * .405)
 }
 
 function stationName(west: boolean) {
+  const st = getStation()
   const enamel = label(1840, 572, c => {
     rect(c, '#f0f4ef', 0, 0, 1840, 572)
     const green = '#208238'
-    number(c, '07', 466, 149, 173)
-    txt(c, '高 円 寺', 913, 129, 174)
-    txt(c, 'こうえんじ', 915, 252, 61)
-    txt(c, '高圆寺', 1326, 119, 44, ink, 400)
-    txt(c, '고엔지', 1325, 179, 40, ink, 400, '"Malgun Gothic",sans-serif')
+    number(c, st.codeNumber, 466, 149, 173)
+    txt(c, st.jaSpaced, 913, 129, 174)
+    txt(c, st.kana, 915, 252, 61)
+    txt(c, st.zh, 1326, 119, 44, ink, 400)
+    txt(c, st.ko, 1325, 179, 40, ink, 400, '"Malgun Gothic",sans-serif')
     c.save()
     if (!west) {
       c.translate(1840, 0)
@@ -38,14 +42,14 @@ function stationName(west: boolean) {
     c.lineTo(0, 398)
     c.fill()
     c.restore()
-    rect(c, orange, 874, 310, 92, 88)
-    txt(c, 'Kōenji', 920, 476, 102)
+    rect(c, st.accentHex, 874, 310, 92, 88)
+    txt(c, st.en, 920, 476, 102)
     for (const right of [false, true]) {
       const next = west === right
       const x = right ? 1477 : 363
-      number(c, next ? '08' : '06', right ? 1712 : 128, 477, 113)
-      txt(c, next ? 'あさがや' : 'なかの', x, 447, 63)
-      txt(c, next ? 'Asagaya' : 'Nakano', x, 521, 52)
+      number(c, next ? st.nextCode : st.prevCode, right ? 1712 : 128, 477, 113)
+      txt(c, next ? st.nextKana : st.prevKana, x, 447, 56)
+      txt(c, next ? st.nextEn : st.prevEn, x, 521, 48)
     }
     const shade = c.createLinearGradient(0, 0, 0, 572)
     shade.addColorStop(0, '#4c534f58')
@@ -59,37 +63,42 @@ function stationName(west: boolean) {
   return enamel
 }
 
-function destination(out: boolean) {
+function destination(northbound: boolean) {
+  const st = getStation()
+  const p = northbound ? st.platforms.north : st.platforms.south
   return label(1536, 430, c => {
     rect(c, white, 0, 0, 1536, 430)
     rect(c, ink, 0, 0, 354, 430)
-    rect(c, orange, 354, 0, 57, 430)
-    txt(c, out ? '4' : '3', 176, 238, 396, white)
-    txt(c, '中央線（快速）', 795, 97, 85)
-    txt(c, 'Chūō Line (Rapid)', 796, 177, 46)
-    number(c, '07', 1376, 110, 152)
+    rect(c, st.accentHex, 354, 0, 57, 430)
+    txt(c, p.num, 176, 238, 396, white)
+    txt(c, st.lineJa, 795, 97, 85)
+    txt(c, st.lineEn, 796, 177, 46)
+    number(c, st.codeNumber, 1376, 110, 152)
     rect(c, '#acb0b2', 452, 216, 1036, 3)
-    txt(c, out ? '立川・八王子・高尾 方面' : '中野・新宿・東京 方面', 964, 293, 82)
-    txt(c, out ? 'for Tachikawa, Hachiōji & Takao' : 'for Nakano, Shinjuku & Tōkyō', 968, 383, 49)
+    txt(c, p.destJa, 964, 293, 72)
+    txt(c, p.destEn, 968, 383, 42)
   }, .65)
 }
 
-function departure(out: boolean) {
+function departure(northbound: boolean) {
+  const st = getStation()
+  const p = northbound ? st.platforms.north : st.platforms.south
   return label(1536, 428, c => {
     rect(c, '#12171a', 0, 0, 1536, 428)
-    rect(c, orange, 4, 4, 1528, 10)
-    txt(c, out ? '４   中央線   立川・高尾方面' : '３   中央線   新宿・東京方面', 412, 61, 47, white)
-    txt(c, '次の電車  NEXT TRAINS', 1211, 63, 38, white)
-    for (const i of [0, 1]) {
+    rect(c, st.accentHex, 4, 4, 1528, 10)
+    txt(c, p.ledHeader, 465, 61, 41, white)
+    txt(c, '次の電車  NEXT TRAINS', 1245, 63, 36, white)
+    for (const i of [0, 1] as const) {
+      const tr = p.trains[i]
       const y = 178 + 152 * i
       const green = '#87ff80'
       const amber = '#ff8c24'
       rect(c, '#050807', 12, y - 64, 1512, 141)
-      rect(c, '#ff661e', 36, y - 50, 254, 111)
-      txt(c, '快 速', 163, y + 7, 88, ink)
-      txt(c, out ? ['17:26','17:32'][i] : ['17:25','17:30'][i], 485, y + 12, 115, amber)
-      txt(c, out ? ['高　尾','青　梅'][i] : '東　京', 925, y + 8, 108, amber)
-      txt(c, '12 両', 1343, y + 9, 89, green)
+      rect(c, tr.typeColor, 36, y - 50, 254, 111)
+      txt(c, tr.typeJa, 163, y + 7, tr.typeJa.length >= 4 ? 54 : 80, white)
+      txt(c, tr.time, 485, y + 12, 115, amber)
+      txt(c, tr.dest, 925, y + 8, 108, amber)
+      txt(c, tr.cars, 1343, y + 9, 89, green)
     }
     for (let x = 0; x < 1536; x += 6) rect(c, '#00000077', x, 103, 1.8, 325)
     for (let y = 104; y < 428; y += 6) rect(c, '#00000088', 0, y, 1536, 2)
@@ -97,17 +106,40 @@ function departure(out: boolean) {
 }
 
 function exitSign() {
+  const st = getStation()
   return label(1280, 357, c => {
     rect(c, '#ffda13', 0, 0, 1280, 357)
     rect(c, ink, 37, 37, 275, 275, 24)
     txt(c, '↓', 174, 152, 249, '#ffda13')
-    txt(c, '出口', 563, 116, 134)
-    txt(c, 'Exit', 562, 253, 83)
-    rect(c, ink, 786, 38, 5, 277)
-    txt(c, '北口 ・ 南口', 1028, 124, 61)
-    txt(c, 'North / South', 1028, 226, 52)
-    txt(c, '改札・のりかえ', 1028, 291, 38)
+    txt(c, '出口', 540, 116, 134)
+    txt(c, 'Exit', 540, 253, 83)
+    rect(c, ink, 742, 38, 5, 277)
+    txt(c, st.exit.gatesJa, 1010, 102, 54)
+    txt(c, st.exit.gatesEn, 1010, 185, 42)
+    rect(c, ink, 775, 232, 470, 74, 10)
+    rect(c, st.exit.transferColor, 789, 244, 52, 50, 8)
+    txt(c, st.exit.transferCode, 815, 270, 32, ink)
+    txt(c, st.exit.transferText, 1044, 270, 34, '#ffda13')
   }, .81)
+}
+
+// Iconic Tōkaidō Line overhead Green Car boarding sign (4 & 5 cars)
+function greenCarSign() {
+  return label(1024, 320, c => {
+    rect(c, '#0c5e32', 0, 0, 1024, 320)
+    rect(c, '#f68b1e', 0, 0, 1024, 20)
+    rect(c, white, 34, 48, 224, 224, 24)
+    // Four-leaf Green Car clover emblem
+    c.fillStyle = '#0c7c40'
+    for (const [dx, dy] of [[-28, -28], [28, -28], [-28, 28], [28, 28]]) {
+      c.beginPath()
+      c.arc(146 + dx, 150 + dy, 30, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.fillRect(140, 175, 12, 54)
+    txt(c, 'グリーン車 乗車口', 636, 118, 72, white)
+    txt(c, 'GREEN CAR  4・5 号車', 636, 224, 48, '#d4ffd8')
+  }, .85)
 }
 
 function suspend(parent: Group, x: number, z: number, w: number, h: number,
@@ -134,21 +166,23 @@ function suspend(parent: Group, x: number, z: number, w: number, h: number,
     }
     for (let i = 0; i < 5; i++) box(g, seal, dir * (w/2+.001), i*.021-h*.33, 0, .003, .008, .103)
   }
-  // The power lead is strapped to the right hanger.
   const top = roofHeight(w * .35)
   rod(g, seal, w * .35 - .032, h / 2, 0, w * .35 - .032, top, 0, .008)
 }
 
-// Both islands have a local centre line at x = 0. Hang the two faces along
-// the tracks, with Asagaya always toward -Z, regardless of the viewing side.
 export function suspendName(g: Group, z: number, beam: number, west: Material, east = west) {
-  suspend(g, 0, z, 2.32, .767, west, east, { casing: frame, y: 2.38, yaw: Math.PI / 2, roof: beam })
+  suspend(g, 0, z, 2.32, .767, west, east, {
+    casing: isKawasaki() ? darkTrim : frame,
+    y: 2.38,
+    yaw: Math.PI / 2,
+    roof: beam,
+  })
 }
 
 function clock(g: Group, z: number, dial: Material) {
   const body = group(g, 0, 2.78, z)
   rod(body, silver, 0, .24, 0, 0, 1.21, 0, .023)
-  rod(body, trim, 0, 0, -.104, 0, 0, .104, .284, 48)
+  rod(body, isKawasaki() ? darkTrim : trim, 0, 0, -.104, 0, 0, .104, .284, 48)
   for (const sign of [-1, 1]) {
     rod(body, frame, 0, 0, sign*.092, 0, 0, sign*.123, .27, 48)
     const face = group(body, 0, 0, sign*.124, sign > 0 ? 0 : Math.PI)
@@ -162,14 +196,18 @@ function clock(g: Group, z: number, dial: Material) {
 }
 
 function columns(g: Group) {
+  const st = getStation()
+  const chars = [...st.kana]
+  const stepY = chars.length <= 3 ? 165 : 132
+  const startY = chars.length <= 3 ? 390 : 365
   const plate = label(192, 1024, c => {
     rect(c, white, 0, 0, 192, 1024)
-    rect(c, orange, 0, 0, 192, 84)
-    number(c, '07', 96, 189, 153)
-    ;[...'こうえんじ'].forEach((char,i) => txt(c, char, 96, 358+118*i, 112))
+    rect(c, st.accentHex, 0, 0, 192, 84)
+    number(c, st.codeNumber, 96, 189, 153)
+    chars.forEach((char,i) => txt(c, char, 96, startY + stepY * i, chars.length <= 3 ? 124 : 112))
     rect(c, '#43972c', 0, 901, 192, 123)
-    txt(c, '高円寺', 96, 941, 47, white)
-    txt(c, 'Kōenji', 96, 992, 35, white)
+    txt(c, st.ja, 96, 941, 47, white)
+    txt(c, st.en, 96, 992, 32, white)
   }, .08)
   const warning = label(400, 257, c => {
     rect(c, white, 0, 0, 400, 257)
@@ -199,12 +237,13 @@ function columns(g: Group) {
 }
 
 export function installSigns(g: Group) {
+  const st = getStation()
   const east = stationName(false), west = stationName(true)
   const exit = exitSign()
   const dial = label(512, 512, c => {
     c.beginPath()
     c.arc(256, 256, 255, 0, Math.PI * 2)
-    c.fillStyle = '#ade8b3'
+    c.fillStyle = isKawasaki() ? '#f2f5f2' : '#ade8b3'
     c.fill()
     c.translate(256,256)
     for (let i = 0; i < 60; i++) {
@@ -214,19 +253,28 @@ export function installSigns(g: Group) {
     for (let i = 1; i <= 12; i++) {
       txt(c,String(i), 175*Math.sin(i*Math.PI/6), -175*Math.cos(i*Math.PI/6), 54)
     }
-    txt(c, 'TOKYO', 0, -100, 20)
+    txt(c, st.clockCity, 0, -100, 18)
   }, .47)
   dial.alphaTest = .5
   for (const z of [-37.7, -21.7, -5.7, 5.7, 21.7, 37.7]) {
     suspendName(g, z, 3.96, west, east)
   }
+  const casing = isKawasaki() ? darkTrim : trim
   for (const sign of [-1,1]) {
     const destinationBoard = destination(sign > 0)
     const led = departure(sign > 0)
-    for (const z of [-26.4, 13.7, 45.7]) suspend(g, sign*1.83, z, 2.19, .655, destinationBoard)
-    for (const z of [-9.3, 25.9]) suspend(g, sign*1.66, z, 2.34, .70, led)
+    for (const z of [-26.4, 13.7, 45.7]) suspend(g, sign*1.83, z, 2.19, .655, destinationBoard, destinationBoard, { casing })
+    for (const z of [-9.3, 25.9]) suspend(g, sign*1.66, z, 2.34, .70, led, led, { casing })
   }
-  suspend(g,0,-19.82,1.78,.54,exit)
+  if (isKawasaki()) {
+    const greenBoard = greenCarSign()
+    for (const sign of [-1, 1]) {
+      for (const z of [-2.0, 19.5]) {
+        suspend(g, sign * 2.15, z, 1.62, .52, greenBoard, greenBoard, { casing: darkTrim, y: 2.48 })
+      }
+    }
+  }
+  suspend(g,0,-19.82,1.78,.54,exit,exit,{ casing })
   for (const z of [-9.3, 25.9]) clock(g, z, dial)
   columns(g)
 }

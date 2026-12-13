@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { ball, block, box, label, paint, random, rod } from './parts'
 import { concrete, paving } from './surface'
+import { getStation, isKawasaki } from './stationConfig'
 
 const steel=paint(0x999997,.3,.78)
 const offwhite=paint(0xdddacb)
@@ -52,18 +53,20 @@ function tactile(root:T.Group) {
 
 function markings(root:T.Group) {
   const rand=random(3978)
-  function stamp(text:string) {
+  const st=getStation()
+  const kawasaki=isKawasaki()
+  function stamp(text:string, bg=st.accentHex, sub='Boarding Point') {
     return label(768,224,c=>{
       c.fillStyle='#ddd8be'
       c.fillRect(0,0,768,224)
-      c.fillStyle='#c05018'
+      c.fillStyle=bg
       c.fillRect(7,7,754,210)
       c.fillStyle='#f1e7d5'
       c.textAlign='center'
-      c.font='900 87px "Yu Gothic", sans-serif'
-      c.fillText(text,384,111)
-      c.font='bold 54px Arial'
-      c.fillText('Boarding Point',384,183)
+      c.font='900 80px "Yu Gothic", sans-serif'
+      c.fillText(text,384,108)
+      c.font='bold 48px Arial'
+      c.fillText(sub,384,183)
       c.globalCompositeOperation='destination-out'
       for(let i=0;i<12500;i++) c.fillRect(rand()*768,rand()*224,rand()**4*5,rand()*3)
       for(let i=0;i<140;i++) c.fillRect(rand()*768,rand()*224,rand()*47,rand()*2)
@@ -84,16 +87,24 @@ function markings(root:T.Group) {
     c.globalCompositeOperation='destination-out'
     for(let i=0;i<2400;i++)c.fillRect(rand()*128,rand()*128,rand()*3,rand()*2)
   })
-  const mark=stamp('乗 車 口')
-  for(const m of [mark,arrow]) {
+  const mark=stamp('乗 車 口', kawasaki ? '#d96e14' : '#0089c4')
+  const greenMark=kawasaki ? stamp('グリーン車', '#0c7c40', 'Green Car 4·5') : mark
+  for(const m of [mark,greenMark,arrow]) {
     m.transparent=true
     m.depthWrite=false
-    m.opacity=.8
+    m.opacity=.82
     m.roughness=.82
   }
   for(const s of [-1,1]) {
+    if(kawasaki) {
+      // Open-edge orange & white platform safety line at Kawasaki Tōkaidō Line
+      box(root,paint(0xe87817,.65,.05),s*3.62,.003,0,.14,.005,108)
+      box(root,offwhite,s*3.75,.003,0,.09,.005,108)
+    }
     for(let z=-50;z<=50;z+=5) {
-      for(const [mat,d,w,h] of [[mark,0,.62,.18],[arrow,-.54,.17,.17],[arrow,.54,.17,.17]] as const) {
+      const isGreenZone=kawasaki && z>=-5 && z<=20
+      const activeMark=isGreenZone ? greenMark : mark
+      for(const [mat,d,w,h] of [[activeMark,0,.62,.18],[arrow,-.54,.17,.17],[arrow,.54,.17,.17]] as const) {
         const p=new T.Mesh(new T.PlaneGeometry(w,h),mat)
         p.position.set(s*2.766,.002,z+d)
         p.rotation.set(-Math.PI/2,0,-s*Math.PI/2)
@@ -220,7 +231,7 @@ function traces(root:T.Group) {
     c.fillRect(0,0,320,170)
     c.fillStyle='#484039'
     c.font='bold 34px sans-serif'
-    c.fillText('高円寺 → 180円',26,71)
+    c.fillText(isKawasaki() ? '川崎 → 230円' : '鶴見 → 170円',26,71)
     c.font='20px sans-serif'
     c.fillText('当日限り有効   下車前途無効',17,119)
   })

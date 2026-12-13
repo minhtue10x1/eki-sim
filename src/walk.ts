@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { obstacles } from './parts'
 import { Soundscape } from './audio'
-import { waterMargin, splash } from './waterline'
-import { transit, tremor, reveal, collapse } from './transit'
+import { transit } from './transit'
+import { timeOfDay, TIME_MODES } from './timeOfDay'
 import type { stationUI } from './ui'
 
 const {damp,clamp}=T.MathUtils
@@ -38,6 +38,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   let stickPointerId:number|null=null, stickX=0, stickY=0
   let turnFrom:number|undefined
   let tiltFrom=0, manual=false
+  void turnFrom; void tiltFrom; void manual
   const stick=document.getElementById('stick')
   const stickKnob=document.getElementById('stickKnob')
   const btnCrouch=document.getElementById('btnCrouch')
@@ -94,7 +95,6 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     crouchToggle=false
     btnCrouch?.setAttribute('aria-pressed','false')
     transit.restart()
-    ui.resetCrossing()
     begin()
     clear()
   }
@@ -166,13 +166,19 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   window.addEventListener('mousemove',e=>{
     if(locked()||dragging)move(e.movementX,e.movementY)
   })
-  function cross(){
-    ui.acknowledgeTravel()
+  function cycleTime(){
     begin()
-    transit.travel()
+    timeOfDay.cycle()
     canvas.focus()
   }
-  document.querySelectorAll('#cross,#mobileCross,#returnHint').forEach(button=>button.addEventListener('click',cross))
+  function openStationMenu(){
+    if(document.pointerLockElement) document.exitPointerLock?.()
+    const url=new URL(location.href)
+    url.searchParams.delete('station')
+    location.href=url.toString()
+  }
+  document.querySelectorAll('#cross,#mobileCross').forEach(button=>button.addEventListener('click',cycleTime))
+  document.getElementById('switchStation')?.addEventListener('click',openStationMenu)
   btnCrouch?.addEventListener('click',()=>{
     begin()
     crouchToggle=!crouchToggle
@@ -186,11 +192,16 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   btnRestart?.addEventListener('click',restart)
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||!document.body.classList.contains('ready'))return
-    if(e.code==='KeyF'){ui.toggleReflections();return}
+    if(e.code==='KeyG'){e.preventDefault();openStationMenu();return}
     if(e.code==='KeyH'){document.body.classList.toggle('help'); return}
     if(e.code==='KeyM'){const muted=audio.toggle();btnMute?.setAttribute('aria-pressed',String(muted));return}
     if(e.code==='KeyP'){ui.togglePerf();return}
-    if(e.code==='KeyT'){e.preventDefault();cross();return}
+    if(e.code==='KeyT'){e.preventDefault();cycleTime();return}
+    if(e.code==='Digit1'||e.code==='Digit2'||e.code==='Digit3'||e.code==='Digit4'){
+      const idx=Number(e.code[5])-1
+      timeOfDay.set(TIME_MODES[idx])
+      return
+    }
     if(e.code==='Escape'){clear();help(true);return}
     if(e.code==='KeyR'){restart();return}
     if(!/^(Key[WASDC]|ShiftLeft|ShiftRight|Arrow(Up|Down|Left|Right))$/.test(e.code))return
@@ -242,10 +253,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     cycle+=traveled*Math.PI/stride
     if(Math.floor(cycle/Math.PI)!==old){
       const side=old%2?.111:-.111
-      const x=pos.x+side*cos-.17*sin,z=pos.y-side*sin-.17*cos
-      const wet=transit.age.value>.5?T.MathUtils.smoothstep(waterMargin(x,z),0,.21):0
-      if(wet>0)splash(x,z,t)
-      audio.step(speed,Math.abs(pos.x)>2.95,wet,side)
+      audio.step(speed,Math.abs(pos.x)>2.95,0,side)
     }
     audio.position(pos.x,pos.y,yaw)
     weight=damp(weight,clamp(speed/1.67,0,1.39),12,dt)
@@ -259,14 +267,6 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     camera.rotation.set(pitch+weight*(bob*.005+.0037*Math.sin(cycle*4))+breath*.41,
       yaw+.007*shift*weight+.0014*Math.sin(t*1.22),roll+.0018*Math.cos(t*.84),'YXZ')
     camera.position.set(pos.x+cos*sway,height,pos.y-sin*sway)
-    if(time>=0) {
-      const kick=.51*tremor(time,.68)+tremor(time,reveal)+1.26*tremor(time,collapse)
-      const tide=transit.field.value.z
-      camera.rotation.x+=.032*kick+.0026*tide*Math.sin(1.9*time)
-      camera.rotation.y+=.009*kick*Math.cos(63*time)
-      camera.rotation.z+=.019*kick+.014*tide*Math.cos(.79*time)
-      camera.position.y+=.058*kick
-    }
     return weight
   }
 }

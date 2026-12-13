@@ -2,7 +2,11 @@ import { Group, Mesh, PlaneGeometry, type Material, type Object3D } from 'three'
 
 export type Page = CanvasRenderingContext2D
 export const ink = '#121820'
-export const orange = '#f06415'
+export const orange = '#00a9e0'
+export const skyBlue = '#00a9e0'
+export const tsurumiYellow = '#ffd400'
+export const shonanOrange = '#f68b1e'
+export const shonanGreen = '#008c45'
 export const white = '#fafbf3'
 export const mincho = '"Yu Mincho", "Hiragino Mincho ProN", "MS Mincho", serif'
 

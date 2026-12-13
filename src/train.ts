@@ -5,30 +5,76 @@ import { batchScene } from './batch'
 import { compressCanvases } from './compress'
 import { lightMaterials } from './materials'
 import { nose, trainLength, trainSpeed } from './daylight'
+import { isKawasaki } from './stationConfig'
 
 const silver=paint(0xc1c4c1,.39,.57)
 const shade=paint(0x7e8584,.42,.7)
 const edge=paint(0xced3cf,.29,.76)
 const rubber=paint(0x1b2122,.49,.2)
 const enamel=paint(0xe3e1d4,.38,.24)
-const seats=paint(0x815448,.76,0)
-const orange=paint(0xdf5412,.44,.24)
+const seats=paint(0x2d5b88,.76,0)
 const dark=paint(0x343536,.59,.54)
 const warm=paint(0xfff6df,.46,.07,1.67)
 const windscreen=paint(0x233238,.16,.55)
 const glass=new T.MeshStandardMaterial({
-  color:0x1a373b,roughness:.12,metalness:.33,transparent:true,opacity:.56,depthWrite:false
+  color:0x1a373b,roughness:.12,metalness:.33,transparent:true,opacity:.56,depthWrite:false,
 })
-const count=trainLength/20
 
-function screens() {
+type Livery = {
+  primary: T.MeshStandardMaterial
+  secondary?: T.MeshStandardMaterial
+  badgeBg: string
+  typeJa: string
+  typeEn: string
+  destJa: string
+  destEn: string
+  runNo: string
+  cars: number
+}
+
+const keihinLivery: Livery = {
+  primary: paint(0x00a9e0, .40, .24),
+  badgeBg: '#008ec8',
+  typeJa: '各駅停車',
+  typeEn: 'Local',
+  destJa: '大　宮',
+  destEn: 'Ōmiya',
+  runNo: '1714 A',
+  cars: 10,
+}
+
+const tokaidoLivery: Livery = {
+  primary: paint(0x008c45, .42, .22),
+  secondary: paint(0xf68b1e, .42, .22),
+  badgeBg: '#e87817',
+  typeJa: '東海道線',
+  typeEn: 'Tōkaidō',
+  destJa: '熱　海',
+  destEn: 'Atami',
+  runNo: '1873 E',
+  cars: 10,
+}
+
+const tokaidoNorthLivery: Livery = {
+  primary: paint(0x008c45, .42, .22),
+  secondary: paint(0xf68b1e, .42, .22),
+  badgeBg: '#008c45',
+  typeJa: '上野東京',
+  typeEn: 'Ueno-Tokyo',
+  destJa: '籠　原',
+  destEn: 'Kagohara',
+  runNo: '1872 E',
+  cars: 10,
+}
+
+function screens(livery: Livery) {
   const destination=label(800,140,c=>{
     rect(c,'#0b1010',0,0,800,140)
-    rect(c,'#ce4611',11,10,284,120)
-    txt(c,'快 速',152,62,75,'white')
-    txt(c,'Rapid',151,112,30,'white')
-    txt(c,'東　京',550,58,85,'#fff2c9')
-    txt(c,'Tokyo',544,114,38,'#ffedcc')
+    rect(c,livery.badgeBg,11,10,284,120)
+    txt(c,livery.typeJa,152,60,62,'white')
+    txt(c,livery.typeEn,151,112,30,'white')
+    txt(c,livery.destJa,550,58,85,'#fff2c9')
+    txt(c,livery.destEn,544,114,38,'#ffedcc')
     for(let j=0;j<800;j+=4)rect(c,'#0403028c',j,0,1,140)
     for(let j=0;j<140;j+=4)rect(c,'#04030277',0,j,800,1)
   },1.65)
@@ -44,7 +90,7 @@ function screens() {
   })
   const number=label(256,88,c=>{
     rect(c,'#111517',0,0,256,88)
-    txt(c,'1718 T',128,45,62,'#fc7d32')
+    txt(c,livery.runNo,128,45,60,'#fff2c9')
   },1.65)
   return {destination,notice,number}
 }
@@ -77,15 +123,26 @@ function chassis(g:T.Group,power:boolean) {
 }
 
 // Geometry inside the cars continues behind the tinted sliding windows.
-function carriage(g:T.Group,i:number,art:ReturnType<typeof screens>) {
+function carriage(g:T.Group,i:number,art:ReturnType<typeof screens>,livery:Livery) {
   chassis(g,i%3===2)
-  const cab=i===0||i===count-1
+  const cab=i===0||i===livery.cars-1
+  const stripeMain=livery.primary
+  const stripeAlt=livery.secondary??livery.primary
   for(const s of [-1,1]) {
     const side=group(g,s*1.426,0,0,s*Math.PI/2)
     box(side,silver,0,.332,0,19.511,.802,.044)
     box(side,silver,0,2.141,0,19.501,.531,.054)
-    box(side,orange,0,.462,.025,19.52,.216,.011)
-    box(side,orange,0,2.348,.031,19.52,.044,.008)
+    if(livery.secondary) {
+      // Shōnan dual stripe: green-orange-green
+      box(side,stripeMain,0,.525,.025,19.52,.072,.011)
+      box(side,stripeAlt,0,.445,.025,19.52,.092,.011)
+      box(side,stripeMain,0,.365,.025,19.52,.072,.011)
+      box(side,stripeAlt,0,2.356,.031,19.52,.028,.008)
+      box(side,stripeMain,0,2.326,.031,19.52,.028,.008)
+    } else {
+      box(side,stripeMain,0,.462,.025,19.52,.216,.011)
+      box(side,stripeMain,0,2.348,.031,19.52,.044,.008)
+    }
     box(side,edge,0,.032,.047,19.53,.049,.054)
     rod(side,warm,-9.653,2.196,-.754,9.653,2.196,-.754,.037)
     for(const t of [-1,1])box(side,silver,9.132*t,1.288,0,1.244,1.31,.057)
@@ -99,7 +156,7 @@ function carriage(g:T.Group,i:number,art:ReturnType<typeof screens>) {
         slab(side,rubber,px,1.362,.095,.463,1.058,.039,.019)
         box(side,windscreen,px,1.36,.119,.402,.976,.015)
         box(side,enamel,px,1.255,.129,.391,.093,.004)
-        box(side,orange,px,1.257,.132,.381,.026,.003)
+        box(side,stripeAlt,px,1.257,.132,.381,.026,.003)
         box(side,shade,px+d*.307,1.057,.087,.024,2,.025)
         box(side,rubber,px+d*.374,.89,.079,.026,.26,.012)
       }
@@ -141,20 +198,26 @@ function carriage(g:T.Group,i:number,art:ReturnType<typeof screens>) {
   }
   for(const d of [-1,1]) {
     box(g,shade,0,1.203,d*9.702,2.815,2.435,.079)
-    if((i===0 && d===1)||(i===count-1 && d===-1))continue
+    if((i===0 && d===1)||(i===livery.cars-1 && d===-1))continue
     box(g,rubber,0,1.028,d*9.862,1.876,2.269,.274)
     for(let j=0;j<3;j++)box(g,dark,0,1.056,d*(9.775+j*.092),1.972,2.367,.045)
   }
-  if(cab) noseEnd(g,i===0,art)
+  if(cab) noseEnd(g,i===0,art,livery)
 }
 
-function noseEnd(g:T.Group,lead:boolean,art:ReturnType<typeof screens>) {
+function noseEnd(g:T.Group,lead:boolean,art:ReturnType<typeof screens>,livery:Livery) {
   const n=group(g,0,0,lead?9.75:-9.75,lead?0:Math.PI)
   slab(n,enamel,0,1.273,0,2.88,2.758,.449,.204)
   slab(n,rubber,0,1.564,.175,2.694,2.035,.195,.095)
   slab(n,windscreen,0,1.532,.25,2.543,1.325,.085,.038)
   box(n,shade,0,1.532,.302,.042,1.336,.025)
-  box(n,orange,0,.425,.231,2.727,.38,.033)
+  if(livery.secondary) {
+    box(n,livery.primary,0,.53,.231,2.727,.13,.033)
+    box(n,livery.secondary,0,.39,.231,2.727,.15,.033)
+    box(n,livery.primary,0,.25,.231,2.727,.12,.033)
+  } else {
+    box(n,livery.primary,0,.425,.231,2.727,.38,.033)
+  }
   box(n,shade,0,-.187,.01,2.564,.388,.272)
   box(n,dark,0,-.184,.198,.698,.457,.262)
   sheet(n,art.destination,.089,2.371,.287,1.428,.246)
@@ -167,10 +230,10 @@ function noseEnd(g:T.Group,lead:boolean,art:ReturnType<typeof screens>) {
   }
 }
 
-export async function passingTrain(scene:T.Scene,probes:T.Data3DTexture) {
+async function buildTrainMesh(scene:T.Scene,probes:T.Data3DTexture,livery:Livery) {
   const root=new T.Group()
-  const art=screens()
-  for(let i=0;i<count;i++)carriage(group(root,0,0,-10-i*20),i,art)
+  const art=screens(livery)
+  for(let i=0;i<livery.cars;i++)carriage(group(root,0,0,-10-i*20),i,art,livery)
   const cars=await batchScene(root)
   scene.add(cars)
   cars.traverse(o=>{
@@ -181,10 +244,61 @@ export async function passingTrain(scene:T.Scene,probes:T.Data3DTexture) {
   })
   await compressCanvases([cars])
   lightMaterials(cars,probes,true)
+  return cars
+}
+
+export async function passingTrain(scene:T.Scene,probes:T.Data3DTexture) {
+  if (isKawasaki()) {
+    // Kawasaki Tōkaidō Line:
+    // - Track 1 (x = -5.99, northbound +Z): Ueno-Tokyo / Tōkaidō E233-3000 (Shōnan)
+    // - Track 2 (x = +5.99, southbound -Z): Tōkaidō E233-3000 (Shōnan)
+    // - Parallel corridor (x = -10.55, northbound +Z): Keihin-Tōhoku E233-1000 (Sky Blue)
+    const [tokaidoNorth, tokaidoSouth, keihinParallel] = await Promise.all([
+      buildTrainMesh(scene, probes, tokaidoNorthLivery),
+      buildTrainMesh(scene, probes, tokaidoLivery),
+      buildTrainMesh(scene, probes, keihinLivery),
+    ])
+    tokaidoSouth.rotation.y = Math.PI
+    const southSpeed = 17.5
+    const southLength = tokaidoLivery.cars * 20
+    const parallelSpeed = 16.0
+    const parallelLength = keihinLivery.cars * 20
+
+    return (t:number)=>{
+      const front=((t+5)%50)*trainSpeed-180
+      tokaidoNorth.position.set(-5.99,0,front)
+      nose.value=front
+      tokaidoNorth.visible=front<trainLength+180
+
+      const sFront=190-((t+24)%52)*southSpeed
+      tokaidoSouth.position.set(5.99,0,sFront)
+      tokaidoSouth.visible=sFront>-(southLength+190)
+
+      const pFront=((t+14)%46)*parallelSpeed-185
+      keihinParallel.position.set(-10.55,0,pFront)
+      keihinParallel.visible=pFront<parallelLength+185
+    }
+  }
+
+  const [keihin, tokaido] = await Promise.all([
+    buildTrainMesh(scene, probes, keihinLivery),
+    buildTrainMesh(scene, probes, tokaidoLivery),
+  ])
+  // Tōkaidō Line express runs southbound (-Z) on the parallel through track (x = -10.55)
+  tokaido.rotation.y = Math.PI
+  const tokaidoSpeed = 25.5
+  const tokaidoLength = tokaidoLivery.cars * 20
+
   return (t:number)=>{
-    const front=((t+7)%58)*trainSpeed-180
-    cars.position.set(-5.99,0,front)
+    // Keihin-Tōhoku Line E233-1000 on Track 2 (x = -5.99, northbound +Z)
+    const front=((t+7)%54)*trainSpeed-180
+    keihin.position.set(-5.99,0,front)
     nose.value=front
-    cars.visible=front<trainLength+180
+    keihin.visible=front<trainLength+180
+
+    // Tōkaidō Line E233-3000 non-stop express on parallel track (x = -10.55, southbound -Z)
+    const expFront=195-((t+21)%44)*tokaidoSpeed
+    tokaido.position.set(-10.55,0,expFront)
+    tokaido.visible=expFront>-(tokaidoLength+195)
   }
 }

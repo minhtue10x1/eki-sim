@@ -186,4 +186,11 @@ export function buildTrack(group: Group) {
     ballast(group, x)
     equipment(group, side)
   }
+  // Parallel Tōkaidō Line non-stopping double tracks on the west side
+  box(group, aged, -12.45, -1.965, 0, 8.2, .57, 360)
+  bed(group, gravel, -12.45, 0, 8.2, 360, -1.351, 512)
+  for (const tx of [-10.55, -14.35]) {
+    rails(group, tx)
+    sleepers(group, tx)
+  }
 }

@@ -3,6 +3,7 @@ import {
   type Object3D,
 } from 'three'
 import { signFaceDepth } from './parts'
+import { isKawasaki } from './stationConfig'
 
 type Context = CanvasRenderingContext2D
 type Random = () => number
@@ -187,24 +188,27 @@ function windows(rand: Random) {
   }), 8, 8)
 }
 
-const hoardings = [
-  ['中央ゼミ', '受験と進学の個別指導', '高円寺校', '#00589d', '#ffffff'],
-  ['お部屋探し', '高 円 寺 不 動 産', '賃 貸', '#087768', '#fbf6d9'],
-  ['富士薬局', 'くすり ・ 化粧品', '処方せん', '#fcf6e6', '#ae181c'],
-  ['高円寺歯科', '土曜・日曜診療', '駅 徒歩１分', '#f4f6f3', '#18538f'],
-  ['カラオケ', '歌のひろば', '２４時間', '#a00e19', '#f9f3e5'],
-  ['珈琲 茶房', 'C O F F E E    &    T E A', '喫 茶', '#443024', '#f8e6ca'],
-  ['杉並信用金庫', 'S U G I N A M I   B A N K', '高円寺支店', '#f7f5ea', '#175182'],
-  ['北口商店街', 'お買物は地元で', '純 情', '#c03821', '#ffefce'],
-  ['魚市場', '産地直送・旬の肴', '大 衆 酒 場', '#f1e8cd', '#24252b'],
-  ['個別指導塾', '小学生・中学生・高校生', '無料体験', '#214d80', '#ffffed'],
-  ['古着倉庫', 'USED CLOTHING', '高円寺店', '#d7aa39', '#20252a'],
-  ['東京ホーム', 'あなたの住まいを考える', '売 買', '#ffefe1', '#077278'],
-]
+function getHoardings() {
+  const kw = isKawasaki()
+  return [
+    [kw ? '川崎ゼミ' : '京浜ゼミ', '受験と進学の個別指導', kw ? '川崎本校' : '鶴見校', '#00589d', '#ffffff'],
+    ['お部屋探し', kw ? '川 崎 ホ ー ム 不 動 産' : '鶴 見 ホ ー ム 不 動 産', '賃 貸', '#087768', '#fbf6d9'],
+    ['富士薬局', 'くすり ・ 化粧品', '処方せん', '#fcf6e6', '#ae181c'],
+    [kw ? '川崎歯科' : '鶴見歯科', '土曜・日曜診療', '駅 徒歩１分', '#f4f6f3', '#18538f'],
+    ['カラオケ', '歌のひろば', '２４時間', '#a00e19', '#f9f3e5'],
+    ['珈琲 茶房', 'C O F F E E    &    T E A', '喫 茶', '#443024', '#f8e6ca'],
+    [kw ? '川崎信用金庫' : '横浜信用金庫', kw ? 'K A W A S A K I   B A N K' : 'Y O K O H A M A   B A N K', kw ? '駅前本店' : '鶴見支店', '#f7f5ea', '#175182'],
+    [kw ? 'ラゾーナ通り' : '東口商店街', 'お買物は地元で', kw ? '川 崎' : '鶴 見', '#c03821', '#ffefce'],
+    ['魚市場', '産地直送・旬の肴', '大 衆 酒 場', '#f1e8cd', '#24252b'],
+    ['個別指導塾', '小学生・中学生・高校生', '無料体験', '#214d80', '#ffffed'],
+    ['古着倉庫', 'USED CLOTHING', kw ? '川崎店' : '鶴見店', '#d7aa39', '#20252a'],
+    ['神奈川ホーム', 'あなたの住まいを考える', '売 買', '#ffefe1', '#077278'],
+  ]
+}
 
 function boards() {
   const ctx = surface(2048, 1536)
-  hoardings.forEach(([name, copy, badge, bg, fg], index) => {
+  getHoardings().forEach(([name, copy, badge, bg, fg], index) => {
     ctx.save()
     ctx.translate(index % 2 * 1024, Math.floor(index / 2) * 256)
     rect(ctx, bg, 0, 0, 1024, 256)
@@ -267,7 +271,7 @@ function boards() {
 
 function projectingSigns() {
   const ctx = surface(1536, 512)
-  hoardings.forEach(([name, , badge, bg, fg], index) => {
+  getHoardings().forEach(([name, , badge, bg, fg], index) => {
     ctx.save()
     ctx.translate(index * 128, 0)
     rect(ctx, bg, 0, 0, 128, 512)

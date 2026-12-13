@@ -10,7 +10,7 @@ export const summerPower = new T.Color(9.6,9.26,8.12)
 export const cells = new T.Vector3(32,12,224)
 export const origin = new T.Vector3(-7.75,-.75,-55.75)
 export const pitch = .5
-export const trainLength = 240
+export const trainLength = 200
 export const trainSpeed = 14.85
 export const nose = uniform(-180).setGroup(renderGroup)
 

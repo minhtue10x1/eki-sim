@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Kōenji Station, Tokyo</title>
+  <title>Eki Sim — Tsurumi &amp; Kawasaki</title>
   <script>
-    // Localize the loading sign and controls before the renderer bundle arrives.
     {
       const setLanguage = () => {
         document.documentElement.lang = /^ja\b/i.test(navigator.language) ? 'ja' : 'en'
@@ -16,54 +15,85 @@
   </script>
   <link rel="icon" href="data:,">
   <style>
+    :root{--accent:#00a9e0;--accent-soft:#7cd8ff;--accent-ink:#0b1c26}
+    body.station-kawasaki{--accent:#f68b1e;--accent-soft:#ffbe76;--accent-ink:#241406}
     *{box-sizing:border-box}
-    html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden;background:#111515;color:#f6f3ed;overscroll-behavior:none}
+    html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden;background:#101416;color:#f6f3ed;overscroll-behavior:none}
     body{font-family:"Yu Gothic UI",Meiryo,sans-serif;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
     canvas{outline:none;cursor:grab;touch-action:none}
     canvas:active{cursor:grabbing}
-    #loading{inset:0;position:fixed;display:grid;place-items:center;pointer-events:none;background:#141717;transition:opacity .65s}
-    .sign{width:min(340px,calc(100vw - 32px));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:13px;text-align:center}
-    .badge{justify-self:end;border:3px solid #f68334;border-radius:6px;display:flex;flex-direction:column;width:40px;height:40px;font:800 13px/16px Arial;padding:1px}
+    html:lang(ja) [lang=en],html:lang(en) [lang=ja]{display:none}
+
+    /* Startup Station Selector Menu */
+    #stationMenu{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 20%,#1b252c 0%,#0f1315 70%);transition:opacity .45s,visibility 0s .45s}
+    #stationMenu.hidden{opacity:0;visibility:hidden;pointer-events:none}
+    .menu-wrap{width:min(820px,100%);display:flex;flex-direction:column;gap:26px}
+    .menu-head{text-align:center;display:flex;flex-direction:column;gap:8px}
+    .menu-kicker{font:600 11px/1 Arial,sans-serif;letter-spacing:.26em;color:#99a8b2;text-transform:uppercase}
+    .menu-title{margin:0;font-size:clamp(26px,4vw,38px);font-weight:700;letter-spacing:.08em;color:#f7f5f0}
+    .menu-sub{margin:0;font-size:13px;letter-spacing:.06em;color:#b2bec6}
+    .menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+    @media(max-width:680px){.menu-grid{grid-template-columns:1fr}}
+    .station-card{position:relative;display:flex;flex-direction:column;gap:14px;padding:22px 22px 20px;border-radius:12px;background:#151c20e6;border:1px solid #ffffff1f;color:#f6f3ed;text-align:left;cursor:pointer;overflow:hidden;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease,background .2s ease}
+    .station-card:before{content:'';position:absolute;inset:0 0 auto 0;height:4px;background:var(--card-accent)}
+    .station-card:hover,.station-card:focus-visible{transform:translateY(-3px);border-color:var(--card-accent);background:#1a2328f2;box-shadow:0 14px 36px #00000055}
+    .station-card.tsurumi{--card-accent:#00a9e0;--card-sub:#7cd8ff}
+    .station-card.kawasaki{--card-accent:#f68b1e;--card-sub:#ffbe76}
+    .card-top{display:flex;align-items:center;gap:14px}
+    .card-badge{flex:none;width:46px;height:46px;border-radius:8px;border:3px solid var(--card-accent);background:#f6f5f0;color:#121820;display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 12px/13px Arial,sans-serif}
+    .card-badge b{font-size:19px;line-height:19px}
+    .card-names{display:flex;flex-direction:column;gap:2px}
+    .card-ja{font-size:24px;font-weight:700;letter-spacing:.12em}
+    .card-en{font:600 13px/1.2 Arial,sans-serif;letter-spacing:.06em;color:#bcc6cc}
+    .card-line{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.05em;color:var(--card-sub)}
+    .card-dot{width:8px;height:8px;border-radius:50%;background:var(--card-accent)}
+    .card-dot.dual{background:linear-gradient(135deg,#008c45 50%,#f68b1e 50%)}
+    .card-desc{margin:0;font-size:12.5px;line-height:1.58;color:#c7d0d5;letter-spacing:.02em}
+    .card-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px}
+    .card-tag{font-size:11px;padding:3px 8px;border-radius:4px;background:#ffffff0d;border:1px solid #ffffff1a;color:#dce3e8;letter-spacing:.03em}
+    .card-cta{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid #ffffff14;font-size:12px;font-weight:600;color:var(--card-sub);letter-spacing:.06em}
+    .menu-foot{text-align:center;font-size:11px;color:#83919a;letter-spacing:.05em}
+
+    /* Loading Overlay */
+    #loading{inset:0;position:fixed;z-index:10;display:grid;place-items:center;pointer-events:none;background:#141717;transition:opacity .65s}
+    body.picking #loading{opacity:0}
+    .sign{width:min(360px,calc(100vw - 32px));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:13px;text-align:center}
+    .badge{justify-self:end;border:3px solid var(--accent);border-radius:6px;display:flex;flex-direction:column;width:40px;height:40px;font:800 13px/16px Arial;padding:1px}
     .badge b{font-size:18px}
     .sign strong{font-size:34px;letter-spacing:.17em}
-    html:lang(ja) [lang=en],html:lang(en) [lang=ja]{display:none}
     .sign strong:lang(en){letter-spacing:.035em}
     .sign small{font:600 12px Arial;letter-spacing:.12em;text-align:left;color:#d0d1cf}
     .line{grid-column:1/-1;height:3px;background:#424443;overflow:hidden}
-    .line:after{content:'';display:block;height:100%;background:#f68334;transform-origin:left;transform:scaleX(var(--progress,0));transition:transform .24s ease-out}
+    .line:after{content:'';display:block;height:100%;background:var(--accent);transform-origin:left;transform:scaleX(var(--progress,0));transition:transform .24s ease-out}
     #status{grid-column:1/-1;letter-spacing:.18em;font:500 12px Arial,sans-serif;color:#c8cbc8}
-    #rotateHint{grid-column:1/-1;display:none;align-items:center;justify-content:center;gap:8px;margin-top:8px;padding:7px 12px;border-radius:6px;background:#ffffff10;border:1px solid #ffce9155;color:#ffce91;font-size:12px;letter-spacing:.04em}
+    #rotateHint{grid-column:1/-1;display:none;align-items:center;justify-content:center;gap:8px;margin-top:8px;padding:7px 12px;border-radius:6px;background:#ffffff10;border:1px solid #ffffff30;color:var(--accent-soft);font-size:12px;letter-spacing:.04em}
     #rotateHint svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
     @media(orientation:portrait){.mobile #loading:not(.failed) #rotateHint{display:flex}}
     @media(pointer:coarse) and (orientation:portrait){#loading:not(.failed) #rotateHint{display:flex}}
     #loading.failed .line:after{display:none}
     #loading.failed #status{max-width:360px;letter-spacing:.02em;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-    #guide,#reflections,#returnHint{position:fixed;background:#111412ac;border:1px solid #ffffff30;border-radius:7px;box-shadow:0 2px 20px #0002;backdrop-filter:blur(12px);font-size:12px;letter-spacing:.06em;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s;white-space:nowrap}
-    #reflections{top:max(28px,calc(12px + env(safe-area-inset-top)));right:max(28px,calc(12px + env(safe-area-inset-right)))}
-    #guide,#returnHint{bottom:max(28px,calc(12px + env(safe-area-inset-bottom)));left:50%;transform:translateX(-50%)}
-    #guide{display:flex;align-items:center;gap:21px;padding:10px 17px}
-    #loading.failed~#guide,.ready .preview,body:not(.ready) .play{display:none}
+
+    /* HUD */
+    #guide,#timeBar{position:fixed;background:#111412ac;border:1px solid #ffffff30;border-radius:7px;box-shadow:0 2px 20px #0002;backdrop-filter:blur(12px);font-size:12px;letter-spacing:.06em;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s;white-space:nowrap}
+    #timeBar{top:max(28px,calc(12px + env(safe-area-inset-top)));right:max(28px,calc(12px + env(safe-area-inset-right)));display:flex;align-items:center;gap:12px;padding:8px 10px 8px 14px;background:#101713d6;letter-spacing:.04em}
+    #guide{bottom:max(28px,calc(12px + env(safe-area-inset-bottom)));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:18px;padding:10px 17px}
+    #loading.failed~#guide,.ready .preview,body:not(.ready) .play,body.picking #guide,body.picking #timeBar{display:none}
     kbd{font:500 11px Arial;letter-spacing:.09em;padding:3px 5px;border-radius:3px;margin-right:6px;box-shadow:inset 0 0 0 1px #ffffff80}
     #guide>span:first-of-type{display:flex;align-items:center;gap:9px;font-weight:600}
     i{width:13px;height:19px;border:1.4px solid white;border-radius:9px;display:inline-block;position:relative}
     i:after{content:'';width:2px;height:5px;position:absolute;left:4px;top:2px;background:white;border-radius:2px}
     .ready #loading{opacity:0}
-    .help #guide,.ready.help #reflections,.ready #reflections.peek,.ready:not(.help) #returnHint.show{visibility:visible;opacity:1;transition-delay:0s}
-    button{display:inline-flex;align-items:center;color:#ffce91;font:inherit;letter-spacing:inherit;background:none;border:none;padding:3px 0;cursor:pointer}
-    .ready.help #cross,.ready.help #reflections,.ready:not(.help) #returnHint.show{pointer-events:auto}
+    .help #guide,.ready.help #timeBar,.ready #timeBar.peek{visibility:visible;opacity:1;transition-delay:0s}
+    button{display:inline-flex;align-items:center;color:var(--accent-soft);font:inherit;letter-spacing:inherit;background:none;border:none;padding:3px 0;cursor:pointer}
+    .ready.help #cross,.ready.help #switchStation,.ready.help #timeBar,.ready #timeBar.peek{pointer-events:auto}
     button:hover,button:focus-visible{color:white}
     button:focus-visible{outline:2px solid white;outline-offset:2px;border-radius:3px}
     button kbd{box-shadow:inset 0 0 0 1px currentColor}
-    #returnHint{background:#101713e0;color:#fff9eb;padding:11px 18px;font-size:15px;font-weight:600;letter-spacing:.04em}
-    #returnHint:hover{border-color:#ffce91}
-    #returnHint kbd{display:inline-grid;place-items:center;width:27px;height:27px;margin:0 8px 0 0;padding:0;background:#ffce91;color:#22170e;font:700 16px Arial;box-shadow:0 2px #b67e47;border-radius:5px;letter-spacing:0}
-    #returnHint:lang(en) kbd{margin:0 4px}
-    #reflections:not([hidden]){display:flex;align-items:center;gap:14px;padding:8px 10px 8px 14px;background:#101713d6;letter-spacing:.04em}
     .methods{display:flex;gap:2px;border-radius:5px;padding:2px;background:#05090785}
-    .methods button{justify-content:center;min-width:51px;padding:5px 9px;line-height:16px;border-radius:4px;color:#f6f3ed}
+    .methods button{justify-content:center;min-width:52px;padding:5px 9px;line-height:16px;border-radius:4px;color:#f6f3ed}
     .methods button:hover{background:#ffffff21}
-    .methods button[aria-pressed=true]{color:#22170e;background:#ffce91;font-weight:600}
-    @media(max-width:960px){#guide{width:max-content;max-width:calc(100% - 32px);flex-wrap:wrap;justify-content:center;gap:12px 16px}}
+    .methods button[aria-pressed=true]{color:var(--accent-ink);background:var(--accent-soft);font-weight:600}
+    @media(max-width:1040px){#guide{width:max-content;max-width:calc(100% - 32px);flex-wrap:wrap;justify-content:center;gap:10px 14px}}
     #date{position:fixed;top:max(28px,calc(12px + env(safe-area-inset-top)));left:50%;display:flex;align-items:center;gap:15px;color:#fff9eb;filter:drop-shadow(0 2px 5px #000b);pointer-events:none;opacity:0;transform:translate(-50%,-5px);transition:opacity .62s,transform .75s}
     #year{font:500 28px Consolas,monospace;letter-spacing:.13em}
     #era{border-left:1px solid #fff9ebaa;padding:3px 0 3px 15px;font-size:13px;letter-spacing:.21em}
@@ -71,7 +101,7 @@
     #perf{position:fixed;top:max(28px,calc(12px + env(safe-area-inset-top)));left:max(28px,calc(12px + env(safe-area-inset-left)));min-width:196px;padding:9px 12px 10px;background:#101713d6;border:1px solid #ffffff30;border-radius:7px;box-shadow:0 2px 20px #0003;backdrop-filter:blur(12px);font:500 11px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;color:#e9ebe6;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
     .ready.perf #perf{opacity:1;visibility:visible}
     .perf-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:4px}
-    #perfFps{font-size:15px;font-weight:700;color:#ffce91;letter-spacing:.02em}
+    #perfFps{font-size:15px;font-weight:700;color:var(--accent-soft);letter-spacing:.02em}
     #perfMode{font-size:10px;color:#b8c2bb;letter-spacing:.04em}
     #perfGraph{display:block;width:100%;height:26px;margin:2px 0 6px;border-radius:3px;background:#05090785}
     .perf-grid{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;font-size:11px;margin:0}
@@ -80,24 +110,24 @@
     .perf-grid dd[hidden],.perf-grid dt[hidden]{display:none}
     #touchUI{position:fixed;inset:0;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
     .ready.mobile #touchUI{opacity:1;visibility:visible}
-    .mobile #guide,.mobile #reflections,.mobile #reflections:not([hidden]),.mobile #returnHint{display:none}
+    .mobile #guide,.mobile #timeBar{display:none}
     #mobileCross[hidden]{display:none}
     #stick{position:fixed;left:max(20px,calc(14px + env(safe-area-inset-left)));bottom:max(24px,calc(16px + env(safe-area-inset-bottom)));width:108px;height:108px;border-radius:50%;background:#101713a8;border:1px solid #ffffff38;backdrop-filter:blur(10px);box-shadow:0 4px 20px #0004;pointer-events:auto;touch-action:none;display:grid;place-items:center}
     #stick:before,#stick:after{content:'';position:absolute;background:#ffffff1e;border-radius:1px;pointer-events:none}
     #stick:before{width:54%;height:1px}
     #stick:after{width:1px;height:54%}
     #stickKnob{width:44px;height:44px;border-radius:50%;background:#f6f3ed30;border:1.5px solid #ffffff70;box-shadow:0 2px 10px #0005;pointer-events:none;transition:background .15s,border-color .15s}
-    #stick.active #stickKnob{background:#ffce9158;border-color:#ffce91}
+    #stick.active #stickKnob{background:#7cd8ff58;border-color:var(--accent-soft)}
     #touchActions{position:fixed;right:max(18px,calc(12px + env(safe-area-inset-right)));bottom:max(24px,calc(16px + env(safe-area-inset-bottom)));display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none}
-    #mobileCross{pointer-events:auto;padding:10px 16px;border-radius:22px;background:#101713dc;border:1px solid #ffce9190;color:#ffce91;font-size:13px;font-weight:600;letter-spacing:.05em;backdrop-filter:blur(12px);box-shadow:0 4px 18px #0004;touch-action:manipulation}
-    #mobileCross:active{background:#ffce91;color:#22170e}
+    #mobileCross{pointer-events:auto;padding:10px 16px;border-radius:22px;background:#101713dc;border:1px solid var(--accent-soft);color:var(--accent-soft);font-size:13px;font-weight:600;letter-spacing:.05em;backdrop-filter:blur(12px);box-shadow:0 4px 18px #0004;touch-action:manipulation}
+    #mobileCross:active{background:var(--accent-soft);color:var(--accent-ink)}
     .touch-row{display:flex;gap:8px;pointer-events:auto}
     .touch-btn{width:42px;height:42px;border-radius:50%;justify-content:center;background:#101713cc;border:1px solid #ffffff34;color:#f6f3ed;font-size:11px;font-weight:600;letter-spacing:.02em;backdrop-filter:blur(10px);box-shadow:0 2px 14px #0004;touch-action:manipulation;padding:0}
-    .touch-btn[aria-pressed=true]{background:#ffce91;color:#22170e;border-color:#ffce91}
+    .touch-btn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent-soft)}
     .touch-btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
     @media(max-width:640px),(max-height:500px){
-      #reflections{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));gap:8px;padding:6px 8px 6px 10px;font-size:11px}
-      #reflections .methods button{min-width:44px;padding:4px 7px}
+      #timeBar{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));gap:8px;padding:6px 8px 6px 10px;font-size:11px}
+      #timeBar .methods button{min-width:44px;padding:4px 7px}
       #perf{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));min-width:148px;padding:7px 9px 8px;font-size:10px}
       #perfFps{font-size:13px}
       #perfMode{font-size:9px}
@@ -110,13 +140,92 @@
     }
   </style>
 </head>
-<body class="help">
+<body class="help picking">
   <canvas tabindex="0"></canvas>
+
+  <!-- Initial Station Selector Menu -->
+  <div id="stationMenu" role="dialog" aria-labelledby="menuTitle">
+    <div class="menu-wrap">
+      <div class="menu-head">
+        <span class="menu-kicker">EKI SIM · WEBGPU 3D · 2026</span>
+        <h1 class="menu-title" id="menuTitle">
+          <span lang="ja">駅を選んで探索する</span>
+          <span lang="en">Choose a Station to Explore</span>
+        </h1>
+        <p class="menu-sub">
+          <span lang="ja">朝・昼・夕・夜のリアルタイム照明に対応した横浜・川崎エリアの3Dホーム体験</span>
+          <span lang="en">First-person 3D WebGPU platforms in Yokohama &amp; Kawasaki with Morning / Day / Sunset / Night lighting</span>
+        </p>
+      </div>
+      <div class="menu-grid">
+        <button class="station-card tsurumi" id="pick-tsurumi" type="button">
+          <div class="card-top">
+            <span class="card-badge">JK<b>15</b></span>
+            <div class="card-names">
+              <span class="card-ja">鶴見駅</span>
+              <span class="card-en">Tsurumi Station · Yokohama</span>
+            </div>
+          </div>
+          <div class="card-line"><span class="card-dot"></span><span>京浜東北線 · Keihin-Tōhoku Line</span></div>
+          <p class="card-desc">
+            <span lang="ja">スカイブルーのホームドアを備えた1・2番線島式ホーム。横を東海道線の通過列車が駆け抜ける横浜・鶴見の日常風景。</span>
+            <span lang="en">Island platform 1–2 with sky-blue platform screen doors, classic steel canopy, and non-stop Tōkaidō express tracks running alongside.</span>
+          </p>
+          <div class="card-tags">
+            <span class="card-tag">Platform 1–2</span>
+            <span class="card-tag">E233-1000</span>
+            <span class="card-tag">Screen Doors</span>
+            <span class="card-tag">Tsurumi Transfer</span>
+          </div>
+          <div class="card-cta">
+            <span lang="ja">鶴見駅に入る</span>
+            <span lang="en">Enter Tsurumi Station</span>
+            <span>→</span>
+          </div>
+        </button>
+
+        <button class="station-card kawasaki" id="pick-kawasaki" type="button">
+          <div class="card-top">
+            <span class="card-badge">JT<b>04</b></span>
+            <div class="card-names">
+              <span class="card-ja">川崎駅</span>
+              <span class="card-en">Kawasaki Station · Kanagawa</span>
+            </div>
+          </div>
+          <div class="card-line"><span class="card-dot dual"></span><span>東海道線 · Tōkaidō Line (Shōnan)</span></div>
+          <p class="card-desc">
+            <span lang="ja">ホームドアのない開放的な東海道線1・2番線。グリーン車乗車口・Suica券売機・ガラス待合室・連絡橋を備えた主要ハブ駅。</span>
+            <span lang="en">Open-edge Tōkaidō Line hub with dark steel columns, overhead concourse skybridge, Green Car 4·5 boarding zone &amp; Suica kiosk, glass waiting room, and dual Shōnan trains.</span>
+          </p>
+          <div class="card-tags">
+            <span class="card-tag">Tōkaidō Line</span>
+            <span class="card-tag">Open Platform</span>
+            <span class="card-tag">Green Car 4·5</span>
+            <span class="card-tag">Waiting Room</span>
+          </div>
+          <div class="card-cta">
+            <span lang="ja">川崎駅に入る</span>
+            <span lang="en">Enter Kawasaki Station</span>
+            <span>→</span>
+          </div>
+        </button>
+      </div>
+      <div class="menu-foot">
+        <span lang="ja">移動: WASD · 視点: マウス · 時間帯: 1〜4 / T · 駅変更: G</span>
+        <span lang="en">Move: WASD · Look: Mouse · Time of day: 1–4 / T · Switch station: G</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Overlay -->
   <div id="loading">
     <div class="sign">
-      <span class="badge">JC<b>07</b></span><strong lang="ja">高円寺</strong><strong lang="en">Kōenji</strong><small>17:24</small>
+      <span class="badge" id="loadBadge">JK<b>15</b></span>
+      <strong id="loadJa" lang="ja">鶴見</strong>
+      <strong id="loadEn" lang="en">Tsurumi</strong>
+      <small>2026</small>
       <div class="line" role="progressbar" aria-labelledby="status" aria-valuenow="0"></div>
-      <div id="status" role="status"><span lang="ja">東京　/　読み込み中…</span><span lang="en">TOKYO　/　LOADING…</span></div>
+      <div id="status" role="status"><span id="statusJa" lang="ja">横浜・鶴見　/　読み込み中…</span><span id="statusEn" lang="en">YOKOHAMA · TSURUMI　/　LOADING…</span></div>
       <div id="rotateHint">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="2"/><path d="M19 5a5 5 0 0 1 2 4m-2-4v3h3"/></svg>
         <span lang="ja">横画面での鑑賞がおすすめです</span>
@@ -124,6 +233,7 @@
       </div>
     </div>
   </div>
+
   <div id="perf" aria-hidden="true">
     <div class="perf-head"><span id="perfFps">-- FPS</span><span id="perfMode">WebGPU</span></div>
     <svg id="perfGraph" viewBox="0 0 172 26" preserveAspectRatio="none" aria-hidden="true">
@@ -141,13 +251,21 @@
     </dl>
   </div>
   <div id="date"><span id="year"></span><span id="era"></span></div>
-  <div id="reflections" role="group" aria-labelledby="reflectionTitle" aria-keyshortcuts="F" hidden>
-    <span><kbd>F</kbd><span id="reflectionTitle"></span></span>
-    <div class="methods"><button id="ssr">SSR</button><button id="planar"></button></div>
+  <div id="timeBar" role="group" aria-labelledby="timeTitle" aria-keyshortcuts="T 1 2 3 4">
+    <span><kbd>1-4</kbd><span id="timeTitle"></span></span>
+    <div class="methods">
+      <button id="tod-morning" type="button" aria-pressed="false">Morning</button>
+      <button id="tod-day" type="button" aria-pressed="false">Day</button>
+      <button id="tod-sunset" type="button" aria-pressed="true">Sunset</button>
+      <button id="tod-night" type="button" aria-pressed="false">Night</button>
+    </div>
   </div>
   <div id="guide">
+    <button id="switchStation" aria-keyshortcuts="G" type="button">
+      <kbd>G</kbd><span lang="ja">駅選択</span><span lang="en">Stations</span>
+    </button>
     <button id="cross" aria-keyshortcuts="T" disabled>
-      <kbd>T</kbd><span class="preview" lang="ja">時代を切り替え</span><span class="preview" lang="en">Switch years</span>
+      <kbd>T</kbd><span class="preview" lang="ja">時間帯を切り替え</span><span class="preview" lang="en">Switch time</span>
       <span class="play" id="destination"></span>
     </button>
     <span>
@@ -163,10 +281,6 @@
     <span><kbd>P</kbd><span lang="ja">負荷表示</span><span lang="en">Stats</span></span>
     <span><kbd>H</kbd><span lang="ja">操作表示</span><span lang="en">Controls</span></span>
   </div>
-  <button id="returnHint" aria-keyshortcuts="T">
-    <span lang="ja"><kbd>T</kbd>を押して現代に戻る</span>
-    <span lang="en">Press <kbd>T</kbd> to return to 2026</span>
-  </button>
   <div id="touchUI" aria-hidden="true">
     <div id="stick" role="presentation"><div id="stickKnob"></div></div>
     <div id="touchActions">

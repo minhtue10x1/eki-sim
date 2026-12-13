@@ -13,7 +13,7 @@ import { undulateTSL } from './fish'
 import { currentTSL } from './rivergrass'
 import { leafDirectScatterTSL, leafOpticalTSL, leafThicknessTSL } from './foliage'
 import { scuffMap, surface } from './surface'
-import { transit, reveal, collapse } from './transit'
+import { timeOfDay } from './timeOfDay'
 import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
 
 export async function loadProbes(future=false) {
@@ -77,20 +77,8 @@ function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boole
   return {front:front.mul(Math.PI), back:needBack?back!.mul(Math.PI):null}
 }
 
-const eclipseElectricalTSL=Fn(([atStation]:[any])=>{
-  const t=transit.field.x
-  const out=vec3(1).toVar()
-  If(t.greaterThanEqual(0),()=>{
-    const delay=clamp(atStation.z.sub(transit.field.w).mul(.021),-.53,.61)
-    const power=smoothstep(.52,.596,t.sub(delay)).mul(smoothstep(collapse+.28,collapse+.38,t.add(delay.mul(.78))).oneMinus())
-    const corona=transit.field.z
-    const id=mod(floor(atStation.z.mul(.25)),3)
-    const alive=step(1.5,id)
-    const bulb=step(3.14,atStation.y).mul(step(atStation.y,3.25))
-    const electrical=mix(vec3(1),vec3(.061,.118,.18),power)
-    out.assign(electrical.mul(mix(vec3(1),mix(vec3(.045),vec3(1.1,2.77,3.21),alive.mul(corona)),power.mul(bulb))))
-  })
-  return out
+const todEmissiveTSL=Fn(()=>{
+  return vec3(timeOfDay.emissiveGain)
 })
 
 type StationMaterialOptions={
@@ -164,7 +152,7 @@ class StationLightingModel extends PhysicalLightingModel {
   indirectSpecular(builder:any){
     const {field,weather}=this.opts
     const {front:ibl,back:backside}=stationLightPairTSL(field,positionWorld,normalWorld,!!this.leafOpt)
-    builder.context.iblIrradiance.assign(weather?ibl.mul(1.28):ibl)
+    builder.context.iblIrradiance.assign(weather?ibl.mul(1.28):ibl.mul(timeOfDay.indirectTint))
     super.indirectSpecular(builder)
     if(this.leafOpt && backside){
       builder.context.reflectedLight.indirectDiffuse.addAssign(
@@ -176,29 +164,20 @@ class StationLightingModel extends PhysicalLightingModel {
   finish(builder:any){
     super.finish(builder)
     if(this.opts.weather)return
-    const {reflectedLight,outgoingLight}=builder.context
-    const t=transit.field.x
-    If(t.greaterThanEqual(0),()=>{
+    const {outgoingLight}=builder.context
+    const glow=timeOfDay.lampGlow
+    If(glow.greaterThan(.01),()=>{
       const atStation=positionWorld
-      const delay=clamp(atStation.z.sub(transit.field.w).mul(.021),-.53,.61)
-      const night=smoothstep(.46,1,t.sub(delay)).mul(smoothstep(collapse,collapse+.46,t.add(delay.mul(.46))).oneMinus())
-      const corona=transit.field.z
-      const surge=exp(abs(t.sub(reveal+.21).sub(delay.mul(.75))).mul(-9))
-        .add(exp(abs(t.sub(collapse).sub(delay.mul(.39))).mul(-7)).mul(.84))
-      const key=reflectedLight.directDiffuse.add(reflectedLight.directSpecular)
-      const bounce=reflectedLight.indirectDiffuse.add(reflectedLight.indirectSpecular)
-      const shade=bounce.mul(vec3(.036,.119,.211)).mul(float(.53).add(corona.mul(.62))).toVar()
-      const phase=sin(t.mul(3.04).add(atStation.z.mul(.23)))
-      shade.addAssign(key.mul(vec3(.26,.088,.028).mul(corona).mul(float(1).add(phase.mul(.071))).add(vec3(.012,.035,.058))))
-      // A few emergency tubes retain power. Cool pools under the lights
-      // contrast with the low amber light raking the platform.
-      const lamp=vec3(sign(atStation.x).mul(2.97),3.2,floor(atStation.z.sub(4).div(12)).mul(12).add(10))
+      // Platform overhead fluorescent fixtures are spaced every 4m along x = ±2.97, y = 3.20
+      const inPlatform=smoothstep(6.8,3.6,abs(atStation.x)).mul(smoothstep(54,48,abs(atStation.z)))
+      const lampZ=clamp(floor(atStation.z.div(4)).mul(4).add(2),-46,46)
+      const lamp=vec3(sign(atStation.x).mul(2.97),3.2,lampZ)
       const rawOffset=lamp.sub(atStation)
-      const offset=vec3(rawOffset.x,rawOffset.y,sign(rawOffset.z).mul(max(0,abs(rawOffset.z).sub(1.28))))
+      const offset=vec3(rawOffset.x,rawOffset.y,sign(rawOffset.z).mul(max(0,abs(rawOffset.z).sub(1.3))))
       const lambert=max(0,dot(normalize(offset.add(.0001)),normalWorld))
-      shade.addAssign(vec3(.057,.238,.385).mul(lambert).mul(diffuseColor.rgb).mul(corona).div(float(1).add(dot(offset,offset).mul(.15))))
-      const lit=mix(bounce.add(key),shade,night)
-      outgoingLight.assign(lit.add(surge.mul(key.mul(vec3(1.4,.96,.72)).add(diffuseColor.rgb.mul(vec3(.63,.45,.26))))))
+      const atten=float(1).div(float(1).add(dot(offset,offset).mul(.24)))
+      const pool=vec3(.52,.64,.76).mul(lambert).mul(diffuseColor.rgb).mul(atten).mul(inPlatform).mul(glow)
+      outgoingLight.addAssign(pool)
     })
   }
 }
@@ -253,7 +232,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const baseEm=source.userData.paintEmissive
         ? diffuseColor.rgb.mul(attribute('emissiveGain','float'))
         : materialEmissive
-      this.emissiveNode=baseEm.mul(eclipseElectricalTSL(positionWorld))
+      this.emissiveNode=baseEm.mul(todEmissiveTSL())
     }
     if(opts.weather){
       const motion=source.userData.swim?undulateTSL():opts.finish==='riverGrass'?currentTSL():source.userData.sway?flutterTSL():null
@@ -310,7 +289,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       this.sampledMap=matRef('map','texture').toVar()
       this.colorNode=vec4(matRef('color','color').mul(this.sampledMap.rgb),this.sampledMap.a)
       if(!this.opts.weather && this.userData.atlasEmissive){
-        this.emissiveNode=this.sampledMap.rgb.mul(attribute('emissiveGain','float')).mul(eclipseElectricalTSL(positionWorld))
+        this.emissiveNode=this.sampledMap.rgb.mul(attribute('emissiveGain','float')).mul(todEmissiveTSL())
       }
     }
     super.setupDiffuseColor(builder)

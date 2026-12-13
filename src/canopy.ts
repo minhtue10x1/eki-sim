@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { block, box, label, paint, random, rod, slab } from './parts'
-import { concrete, paving } from './surface'
-import { suspendName } from './stationSigns'
+import { concrete } from './surface'
+import { getStation, isKawasaki } from './stationConfig'
 
 const iron=paint(0x77766b,.63,.42)
 const galvanized=paint(0x8c9190,.37,.69)
@@ -16,12 +16,16 @@ const rust=paint(0x91502a,.81,.18)
 const lampX=2.97
 
 function stationPost(root:T.Group,z:number,band:T.Material,number:T.Material) {
+  const kawasaki = isKawasaki()
+  const postBody = kawasaki ? paint(0x363d44,.52,.36) : cream
+  const postBand = kawasaki ? paint(0x23292f,.45,.45) : teal
+  const postMid = kawasaki ? paint(0xe5e6e0,.48,.22) : paint(0xb3cac5)
   block(0,z,.71,.72)
   slab(root,web,0,.047,z,.668,.117,.66,.022)
   box(root,oxide,0,.132,z,.536,.054,.54)
-  slab(root,cream,0,1.92,z,.38,3.61,.38,.017)
-  box(root,teal,0,1.679,z,.383,1.54,.383)
-  box(root,paint(0xb3cac5),0,1.684,z,.386,1.346,.386)
+  slab(root,postBody,0,1.92,z,.38,3.61,.38,.017)
+  box(root,postBand,0,1.679,z,.383,1.54,.383)
+  box(root,postMid,0,1.684,z,.386,1.346,.386)
   box(root,iron,0,.29,z,.399,.27,.397)
   for(const s of [-1,1]) {
     box(root,iron,s*.208,.27,z,.026,.234,.384)
@@ -136,23 +140,26 @@ function cables(root:T.Group) {
 }
 
 export function buildCanopy(root:T.Group) {
+  const st = getStation()
+  const kawasaki = isKawasaki()
   const band=label(512,256,c=>{
-    c.fillStyle='#e0e3dc'
+    c.fillStyle=kawasaki?'#23292f':'#e0e3dc'
     c.fillRect(0,0,512,256)
-    c.fillStyle='#b9382a'
+    c.fillStyle=kawasaki?'#f68b1e':'#b9382a'
     c.transform(1,0,-.84,1,0,0)
     for(let x=0;x<740;x+=155)c.fillRect(x,0,73,256)
   })
-  const roofing=concrete('corrugated_iron',0x929589,1,.72)
+  const roofing=concrete('corrugated_iron',kawasaki?0x687078:0x929589,1,.72)
   roofing.metalness=.24
+  const fasciaMat=kawasaki?paint(0x2c343c,.44,.42):teal
   const plate=label(128,168,c=>{
-    c.fillStyle='#36444a'
+    c.fillStyle=kawasaki?'#1f2830':'#36444a'
     c.fillRect(0,0,128,168)
     c.fillStyle='#fff'
     c.font='bold 31px sans-serif'
-    c.fillText('杉  並',20,43)
+    c.fillText(st.pillarLabel,20,43)
     c.font='bold 72px sans-serif'
-    c.fillText('07',23,130)
+    c.fillText(st.codeNumber,23,130)
   })
   for(let z=-48;z<=48;z+=8){
     frame(root,z,true)
@@ -175,7 +182,7 @@ export function buildCanopy(root:T.Group) {
       if(gap) box(root,iron,s*2.08,4.054,z+.08,4.212,.131,.054,0,0,.051*s)
       box(root,oxide,s*4.124,4.087,z,.156,.055,.054)
     }
-    box(root,teal,s*4.153,4.061,0,.096,.39,100)
+    box(root,fasciaMat,s*4.153,4.061,0,.096,.39,100)
     box(root,cream,s*4.163,3.878,0,.14,.05,100)
     box(root,rust,s*4.111,3.906,0,.018,.012,100)
     for(let z=-48;z<48;z+=8) {
@@ -183,81 +190,68 @@ export function buildCanopy(root:T.Group) {
     }
   }
   cables(root)
+  // Kawasaki major-hub overhead concourse skybridge spanning above the platform
+  if(kawasaki) {
+    const bridgeSteel=paint(0x30373f,.48,.46)
+    const bridgeWall=paint(0xd8dcd6,.55,.15)
+    const bridgeGlass=paint(0x28414e,.16,.55)
+    const shonanStripe=paint(0xf68b1e,.42,.18)
+    const bridgeGlow=paint(0xfff4d8,.35,.05,1.4)
+    const bz=-15.5
+    box(root,bridgeSteel,0,4.55,bz,24.5,.42,8.4)
+    box(root,bridgeWall,0,6.25,bz,24.5,2.9,8.1)
+    box(root,bridgeSteel,0,7.75,bz,24.8,.36,8.5)
+    for(const side of [-1,1]) {
+      box(root,shonanStripe,0,4.82,bz+side*4.12,24.5,.22,.08)
+      for(let i=-4;i<=4;i++) {
+        box(root,bridgeGlass,i*2.4,6.15,bz+side*4.08,1.85,1.45,.08)
+        box(root,bridgeGlow,i*2.4,6.15,bz+side*3.98,1.55,1.15,.04)
+      }
+    }
+  }
 }
 
-export function opposite(root:T.Group) {
-  const local=new T.Group()
-  local.position.set(-12.075,0,0)
-  root.add(local)
-  const granite=concrete('concrete_floor_worn_001',0xe4e2d4,.98,.74,'edge')
-  paving(local,granite,0,0,7.45,112,2.94)
-  box(local,iron,0,-.902,0,7.45,1.791,112)
-  for(let i=-28;i<28;i++) {
-    const z=i*2+.99
-    box(local,i%4===0?web:iron,3.708,-.119,z,.066,.229,1.99)
-    box(local,oxide,3.718,-.416,z,.091,.042,1.99)
-    box(local,paint(0xbf6228),3.648,.003,z,.075,.007,1.995)
-    for(let j=0;j<6;j++) {
-      box(local,rubber,3.271,.003,z-.84+j*.329,.009,.005,.286)
-      box(local,cream,3.548,.006,z-.842+j*.329,.137,.008,.048)
+// Parallel Tōkaidō Line non-stopping corridor on the west side of Tsurumi Station.
+// Two through tracks (x = -10.55 southbound, x = -14.35 northbound) with overhead
+// catenary portals, concrete sound barrier, and cable troughs.
+export function tokaidoCorridor(root:T.Group) {
+  const g=new T.Group()
+  root.add(g)
+  const barrier=concrete('concrete_floor_worn_001',0xbcbab0,.92,.82,'edge')
+  const wall=paint(0x8a8981,.82,.12)
+  const pole=paint(0x858177,.84,.05)
+  const conductor=paint(0x302823,.46,.53)
+  const enamel=paint(0xcac8ae,.29,.04)
+  // West sound barrier & concrete parapet beyond the Tōkaidō tracks
+  box(g,wall,-16.75,-.85,0,.38,1.95,360)
+  box(g,barrier,-16.75,.52,0,.28,.95,360)
+  box(g,iron,-16.75,1.02,0,.34,.08,360)
+  // Low concrete curb separating Keihin-Tōhoku Track 2 and Tōkaidō Line
+  box(g,wall,-8.35,-1.28,0,.46,.52,360)
+  // Overhead catenary portals spanning the Tōkaidō double tracks (-8.03 to -16.65)
+  for(let i=-6;i<=6;i++) {
+    const z=30*i
+    const px=-16.55
+    rod(g,pole,px,-1.55,z,px,6.82,z,.147,12)
+    box(g,pole,px,-1.17,z,.44,.61,.48)
+    box(g,iron,px,5.92,z,.41,.72,.46)
+    rod(g,iron,px,4.32,z,px+1.16,5.62,z,.054)
+    for(const y of [5.62,6.21]) box(g,iron,-12.29,y,z,8.7,.106,.26)
+    for(let k=0;k<14;k++) {
+      const x=-8.35-k*.59
+      box(g,galvanized,x,5.916,z,.055,.84,.2,0,0,k%2?.802:-.802)
     }
-    if(i%2===0) box(local,web,3.667,-.804,z,.185,1.33,.326)
-  }
-  for(const y of [-.33,-.405,-.504])rod(local,rubber,3.812,y,-56,3.812,y,56,.033)
-  box(local,iron,0,3.895,0,7.38,.169,99)
-  const name=label(768,260,c=>{
-    c.fillStyle='#eff4ed'
-    c.fillRect(0,0,768,260)
-    c.fillStyle='#242729'
-    c.font='bold 92px sans-serif'
-    c.fillText('高 円 寺',208,94)
-    c.fillStyle='#3c9339'
-    c.fillRect(0,115,768,46)
-    c.fillStyle='#ffcc24'
-    c.fillRect(349,115,72,46)
-    c.fillStyle='#292b28'
-    c.font='bold 60px Arial'
-    c.fillText('Kōenji',286,226)
-  },.52)
-  for(const side of [-1,1]) {
-    box(local,cautionPaint,side*3.04,0,0,.354,.018,112)
-    for(const x of [.634,1.9,3.2]) box(local,web,side*x,3.755,0,.126,.193,99)
-    box(local,teal,side*3.65,3.734,0,.134,.418,99)
-  }
-  const localLine=label(1088,350,c=>{
-    c.fillStyle='#eee8dc'
-    c.fillRect(0,0,1088,350)
-    c.fillStyle='#323939'
-    c.fillRect(0,0,268,350)
-    c.fillStyle='#f9ca13'
-    c.fillRect(268,0,55,350)
-    c.fillStyle='white'
-    c.font='bold 324px Arial'
-    c.fillText('2',46,291)
-    c.fillStyle='#262823'
-    c.font='bold 98px "Yu Gothic",sans-serif'
-    c.fillText('中央・総武線',374,139)
-    c.font='bold 65px "Yu Gothic",sans-serif'
-    c.fillText('中野・新宿・千葉方面',371,268)
-  },.29)
-  // The central columns are on an 8 m grid. Keep the signs between them.
-  for (const z of [-44,-28,-12,4,12,28,44]) suspendName(local,z,3.83,name)
-  for(let z=-48;z<=48;z+=8) {
-    box(local,cream,0,1.814,z,.411,3.625,.411)
-    box(local,teal,0,1.563,z,.426,1.182,.426)
-    box(local,web,0,3.46,z,7.156,.317,.2)
-    box(local,iron,0,.193,z,.521,.386,.524)
-    for(const s of [-1,1])box(local,web,s*.664,3.155,z,1.339,.114,.163,0,0,s*.449)
-    for(const s of [-1,1]) {
-      box(local,iron,2.61,3.42,z+s*2,.162,.215,3.4)
-      box(local,light,2.61,3.309,z+s*2,.106,.042,3.4)
-    }
-    if(z%16!==0) {
-      box(local,iron,1.7,2.74,z,.23,.739,2.24)
-      box(local,localLine,1.823,2.74,z,2.17,.678,.014,0,Math.PI/2)
-      for(const t of [-1,1])rod(local,iron,1.7,2.98,z+t*.908,1.7,3.906,z+t*.908,.024)
+    for(const tx of [-10.55,-14.35]) {
+      const off=i%2?.14:-.14
+      const wx=tx+off
+      rod(g,galvanized,wx,5.03,z,wx,5.63,z,.026)
+      rod(g,enamel,wx,5.15,z,wx,5.48,z,.052)
+      rod(g,iron,wx,4.02,z,wx,5.03,z,.012)
+      if(i<6) {
+        rod(g,conductor,wx,4.0,z,tx-off,4.0,z+30,.012,6)
+        rod(g,conductor,wx,5.03,z,tx-off,5.03,z+30,.016,6)
+      }
     }
   }
-  return local
+  return g
 }
-const cautionPaint=paint(0xce9e2f)

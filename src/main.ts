@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { PMREMGenerator, WebGPURenderer } from 'three/webgpu'
-import { buildModel, futureModel } from './model'
+import { buildModel } from './model'
 import { batchScene, setMaxAtlasSize } from './batch'
 import { isMobile } from './device'
 import { sectionStation } from './visibility'
-import { ageMaps, breeze } from './patina'
+import { breeze } from './patina'
 import { stationUI, StartupError } from './ui'
 import { illuminate } from './illumination'
 import { trainSpeed } from './daylight'
@@ -17,20 +17,63 @@ import { optics } from './optics'
 import { walker } from './walk'
 import { passingTrain } from './train'
 import { dust } from './dust'
-import { windfall } from './windfall'
-import { pondPlants } from './pond'
-import { riverGrass } from './rivergrass'
-import { shoals } from './fish'
 import { transit } from './transit'
-import { suspendedDebris } from './lift'
+import { timeOfDay, TIME_MODES, type TimeMode } from './timeOfDay'
+import { getStation, setStation, type StationId } from './stationConfig'
 import { yieldPage } from './startup'
 
 const params=new URLSearchParams(location.search)
-const startInFuture=params.get('year')==='2126'
+const timeParam=params.get('time') as TimeMode | null
+if(timeParam && TIME_MODES.includes(timeParam)) timeOfDay.set(timeParam, true)
 const showPerf=params.get('perf')==='1'
-const ui=stationUI(startInFuture)
+
+function applyStationBranding(id: StationId) {
+  setStation(id)
+  const st = getStation()
+  document.body.classList.toggle('station-kawasaki', id === 'kawasaki')
+  document.getElementById('loadBadge')!.innerHTML = `${st.codePrefix}<b>${st.codeNumber}</b>`
+  document.getElementById('loadJa')!.textContent = st.ja
+  document.getElementById('loadEn')!.textContent = st.en
+  document.getElementById('statusJa')!.textContent = `${st.cityJa}　/　読み込み中…`
+  document.getElementById('statusEn')!.textContent = `${st.cityEn}　/　LOADING…`
+}
+
+function waitForStationChoice(): Promise<StationId> {
+  const param = params.get('station')
+  const menu = document.getElementById('stationMenu')!
+  if (param === 'tsurumi' || param === 'kawasaki') {
+    menu.classList.add('hidden')
+    document.body.classList.remove('picking')
+    return Promise.resolve(param)
+  }
+  return new Promise(resolve => {
+    const pick = (id: StationId) => {
+      menu.classList.add('hidden')
+      document.body.classList.remove('picking')
+      const url = new URL(location.href)
+      url.searchParams.set('station', id)
+      history.replaceState(null, '', url)
+      resolve(id)
+    }
+    document.getElementById('pick-tsurumi')!.addEventListener('click', () => pick('tsurumi'), { once: true })
+    document.getElementById('pick-kawasaki')!.addEventListener('click', () => pick('kawasaki'), { once: true })
+  })
+}
 
 async function boot() {
+  const chosen = await waitForStationChoice()
+  applyStationBranding(chosen)
+  const ui=stationUI()
+  try {
+    await runStation(ui)
+  } catch (error) {
+    void releaseCompression()
+    console.error(error)
+    ui.fail(error)
+  }
+}
+
+async function runStation(ui: ReturnType<typeof stationUI>) {
   const canvas=document.querySelector('canvas')!
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(61,innerWidth/innerHeight,.045,420)
@@ -44,10 +87,8 @@ async function boot() {
     throw new StartupError('webgpu', '', error)
   }
   if(!(renderer.backend as {isWebGPUBackend?:boolean}).isWebGPUBackend)throw new StartupError('webgpu')
-  // Post-processing film/crossing passes perform display sRGB encoding and
-  // sRGB-space grain themselves, so write directly to the swapchain.
+  // Post-processing film pass performs display sRGB encoding and sRGB-space grain.
   renderer.outputColorSpace=T.LinearSRGBColorSpace
-  // A lost WebGPU device can leave pending startup work unanswered.
   let lost=false
   const onLost=()=>{
     lost=true
@@ -58,76 +99,56 @@ async function boot() {
   const maxTexDim=(renderer.backend as unknown as {device?:{limits?:{maxTextureDimension2D?:number}}}).device?.limits?.maxTextureDimension2D??4096
   setMaxAtlasSize(isMobile?Math.min(4096,maxTexDim):maxTexDim)
   const compressionReady=prewarmCompression(renderer)
-  ui.progress(2)
+  ui.progress(4)
   let loaded=0
   function loadedAsset<A extends T.Texture>(asset:A){
     loaded++
-    ui.progress(2+2*loaded)
+    ui.progress(4+3*loaded)
     return asset
   }
   const texture=(name:string)=>readTexture(name).then(loadedAsset)
-  const [sky,summer,probes,afterlight,weather]=await Promise.all([
-    texture('sunrise'),texture('summer'),loadProbes().then(loadedAsset),loadProbes(true).then(loadedAsset),
-    ageMaps(loadSurfaces(texture))
+  const [sky,summer,probes]=await Promise.all([
+    texture('sunrise'),
+    texture('summer'),
+    loadProbes().then(loadedAsset),
+    loadSurfaces(texture),
   ])
-  ui.progress(39)
+  ui.progress(42)
   await yieldPage()
   const raw=await buildModel()
-  ui.progress(45)
+  ui.progress(52)
   await yieldPage()
   const model=await batchScene(raw)
-  ui.progress(48)
+  ui.progress(60)
   await yieldPage()
-  const ruins=await futureModel(raw)
-  ui.progress(55)
-  await yieldPage()
-  pondPlants(ruins)
-  await yieldPage()
-  await riverGrass(ruins)
-  const fish=shoals(ruins)
-  fish(0)
-  const leaves=windfall(ruins)
-  leaves(0)
   await compressionReady
   const scuffs=scuffMap()
   await compressCanvases(
-    [model,ruins],
+    [model],
     scuffs instanceof T.CanvasTexture
       ? [{texture:scuffs,hint:'singleChannel',colorSpace:'linear',apply:setScuffMap}]
       : []
   )
   await yieldPage()
   lightMaterials(model,probes)
-  lightMaterials(ruins,afterlight,false,weather)
   scene.add(model)
-  const later=new T.Scene()
-  later.add(ruins)
-  ui.progress(58)
+  ui.progress(68)
   await yieldPage()
   const filter=new PMREMGenerator(renderer)
-  const sun=await illuminate(scene,renderer,sky,await sectionStation(model),filter,i=>ui.progress(62+4*i))
-  ui.progress(72)
-  await yieldPage()
-  const futureSun=await illuminate(later,renderer,summer,await sectionStation(ruins),filter,i=>ui.progress(76+4*i),true)
+  const sun=await illuminate(scene,renderer,sky,summer,await sectionStation(model),filter,i=>ui.progress(70+5*i))
   filter.dispose()
-  ui.progress(86)
+  ui.progress(84)
   await yieldPage()
   const train=await passingTrain(scene,probes)
   await releaseCompression()
   const particles=dust(scene,sun)
-  const pollen=dust(later,futureSun)
-  const lift=suspendedDebris(scene)
   ui.progress(88)
   await yieldPage()
-  const film=optics(renderer,camera,{scene,sun},{scene:later,sun:futureSun},weather)
+  const film=optics(renderer,camera,{scene,sun})
   const perf=perfMonitor(renderer,showPerf)
   ui.bindPerf(()=>perf.toggle())
   ui.syncPerf(showPerf)
   const walk=walker(canvas,camera,ui)
-  if(startInFuture){
-    transit.travel()
-    transit.age.value=1
-  }
   function layout() {
     const vw=window.visualViewport?.width??innerWidth
     const vh=window.visualViewport?.height??innerHeight
@@ -140,16 +161,10 @@ async function boot() {
   }
   const width=innerWidth,height=innerHeight,dpr=devicePixelRatio
   layout()
-  // Compile both sets of shaders and allocate the transition targets before
-  // the first crossing, while the loading sign still covers the canvas.
   walk(0,0)
   ui.progress(90)
   await film.prepare(i=>ui.progress(91+2*i))
-  releaseUploadedCpuMemory(
-    renderer,
-    [scene,later],
-    [sky,summer,probes,afterlight,weather.erosion,weather.bank,weather.waves]
-  )
+  releaseUploadedCpuMemory(renderer,[scene],[sky,summer,probes])
   renderer.onDeviceLost=()=>{}
   if(lost)return
   if(width!==innerWidth||height!==innerHeight||dpr!==devicePixelRatio)layout()
@@ -165,21 +180,14 @@ async function boot() {
     }
     elapsed+=dt
     transit.advance(dt,camera.position.z)
+    timeOfDay.advance(dt)
     breeze.value=elapsed
-    ui.display(elapsed,transit.age.value,transit.future)
+    ui.display(elapsed)
     dustTime+=dt*(transit.running?transit.velocity.value/trainSpeed:1)
-    if(transit.age.value<1){
-      train(transit.railSeconds)
-      lift()
-      particles(dustTime)
-    }
-    if(transit.age.value>0){
-      pollen(elapsed)
-      leaves(elapsed)
-      fish(elapsed)
-    }
+    train(transit.railSeconds)
+    particles(dustTime)
     const speed=walk(dt,elapsed)
-    perf.setFuture(transit.age.value>=.5)
+    perf.setFuture(false)
     perf.begin(now)
     film.draw(elapsed,speed)
     perf.end(now)
@@ -189,8 +197,4 @@ async function boot() {
   ui.progress(100)
   ui.ready()
 }
-boot().catch(error=>{
-  void releaseCompression()
-  console.error(error)
-  ui.fail(error)
-})
+void boot()
