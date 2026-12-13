@@ -42,57 +42,132 @@
     .station-card.drive{grid-column:1/-1;--card-accent:#2ecc71;--card-sub:#7dffb3;background:linear-gradient(135deg,#13221de6 0%,#151c20e6 100%)}
     .station-card.drive .card-dot{background:linear-gradient(90deg,#00a9e0 0%,#f68b1e 50%,#2ecc71 100%);width:18px;border-radius:4px}
 
-    /* Drive Mode HUD (inspired by tokyo-subway-sim, ultra-lightweight) */
+    /* Drive Mode HUD — exact tokyo-subway-sim dark glassmorphic UI */
     body.drive-mode #guide,body.drive-mode #timeBar,body.drive-mode #date,body.drive-mode #touchUI{display:none!important}
-    #driveHud{position:fixed;inset:0;z-index:12;pointer-events:none;font-family:"Yu Gothic UI",Meiryo,sans-serif}
+    #driveHud{position:fixed;inset:0;z-index:12;pointer-events:none;font-family:Inter,"Yu Gothic UI",system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;color:#f8fafc}
     #driveHud[hidden]{display:none}
-    .drv-card{pointer-events:auto;background:#0e1419cc;border:1px solid #ffffff26;border-radius:10px;backdrop-filter:blur(10px);box-shadow:0 6px 24px #0000004d;color:#f4f7f8}
-    .drv-tl{position:fixed;top:16px;left:16px;min-width:255px;padding:12px 15px;display:flex;flex-direction:column;gap:8px}
-    .drv-route-tag{font:700 10px/1 Arial,sans-serif;letter-spacing:.16em;color:#7dffb3;text-transform:uppercase}
-    .drv-next-row{display:flex;align-items:center;gap:10px}
-    .drv-code{font:800 12px/1 Arial,sans-serif;padding:5px 7px;border-radius:5px;border:2px solid #00a9e0;background:#f7f8f6;color:#121820}
-    .drv-next-name{font-size:17px;font-weight:700;letter-spacing:.04em}
-    .drv-meta{display:flex;justify-content:space-between;align-items:baseline;font:600 12px/1 ui-monospace,Consolas,monospace;color:#b8c7d0}
-    .drv-dist{font-size:18px;font-weight:700;color:#ffffff}
-    .drv-prog{height:4px;border-radius:2px;background:#ffffff1c;overflow:hidden}
-    #drvProgressFill{height:100%;width:0%;background:linear-gradient(90deg,#00a9e0,#f68b1e,#2ecc71);transition:width .15s linear}
+    #driveHud.hud-hidden .drv-hideable{opacity:0;pointer-events:none}
+    .drv-glass{pointer-events:auto;background:rgba(15,20,28,.85);border:1px solid rgba(255,255,255,.11);border-radius:14px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,.45)}
 
-    .drv-tr{position:fixed;top:16px;right:16px;padding:8px 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-    #drvClock{font:600 12px/1 ui-monospace,Consolas,monospace;color:#d6e2e8;padding:0 6px}
-    .drv-btn{padding:6px 10px;border-radius:6px;background:#ffffff14;border:1px solid #ffffff22;color:#f0f4f7;font-size:11.5px;font-weight:600;letter-spacing:.03em;cursor:pointer}
-    .drv-btn:hover:not(:disabled){background:#ffffff28;color:#fff}
-    .drv-btn:disabled{opacity:.42;cursor:not-allowed}
-    .drv-btn[aria-pressed=true]{background:#7dffb3;color:#082014;border-color:#7dffb3}
-    .drv-btn.eb{background:#b8221e;border-color:#ff6b6b;color:#fff}
-    .drv-btn.eb:hover{background:#d92c27}
-    .drv-btn.power{background:#0d6e44;border-color:#38d38d;color:#fff}
-    .drv-btn.brake{background:#9b4a14;border-color:#ff9f43;color:#fff}
+    /* Top-Left Station Card */
+    .drv-tl-wrap{position:fixed;top:14px;left:14px;display:flex;flex-direction:column;gap:6px;transition:opacity .2s}
+    .drv-tl{min-width:248px;padding:11px 14px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:6px;transition:border-color .18s,background .18s}
+    .drv-tl:hover{border-color:rgba(255,255,255,.24);background:rgba(20,27,38,.92)}
+    .drv-tl-r1{display:flex;align-items:center;gap:8px;font-size:12px}
+    .drv-line-badge{flex:none;padding:3px 6px;border-radius:6px;background:#f5a623;color:#11161f;font:800 11px/1 Inter,Arial,sans-serif;letter-spacing:.03em}
+    .drv-line-name{font-weight:700;color:#f8fafc}
+    .drv-line-to{color:#8b95a5;font-weight:500}
+    .drv-chev{margin-left:auto;color:#8b95a5;font-size:11px}
+    .drv-tl-r2{display:flex;align-items:baseline;gap:7px}
+    .drv-st-verb{font-size:11px;font-weight:700;color:#f5a623;text-transform:uppercase;letter-spacing:.04em}
+    .drv-next-name{font-size:18px;font-weight:700;color:#fff;letter-spacing:.01em}
+    .drv-code-sub{font-size:11px;font-weight:600;color:#8b95a5}
+    .drv-dist{margin-left:auto;font-size:12.5px;font-weight:700;color:#e2e8f0}
+    .drv-sub-pill{align-self:flex-start;pointer-events:auto;padding:4px 10px;border-radius:999px;background:rgba(15,20,28,.72);border:1px solid rgba(255,255,255,.09);font-size:10.5px;color:#8b95a5;display:inline-flex;align-items:center;gap:6px}
+    .drv-sub-pill b{color:#cbd5e1;font-weight:600}
 
-    .drv-bl{position:fixed;bottom:16px;left:16px;padding:12px 15px;display:flex;align-items:center;gap:16px}
-    .drv-spd-box{display:flex;align-items:baseline;gap:4px}
-    #drvSpeed{font:800 38px/1 ui-monospace,Consolas,monospace;color:#fff;min-width:68px;text-align:right}
-    #drvSpeed.over{color:#ff6b6b}
-    .drv-unit{font:600 11px Arial,sans-serif;color:#9eb0ba}
-    .drv-limit{width:38px;height:38px;border-radius:50%;border:3px solid #eb3b5a;background:#fff;color:#121820;display:grid;place-items:center;font:800 14px/1 Arial,sans-serif}
-    .drv-notch{min-width:44px;padding:6px 8px;border-radius:6px;text-align:center;font:800 15px/1 ui-monospace,Consolas,monospace;background:#ffffff1c;color:#fff}
-    .drv-notch[data-state=power]{background:#157a4a;color:#dcffe8}
-    .drv-notch[data-state=brake]{background:#b54e16;color:#ffe6d4}
-    .drv-stats{display:grid;grid-template-columns:auto auto;gap:3px 10px;font:600 11px/1.3 ui-monospace,Consolas,monospace;color:#a9bac4}
-    .drv-stats strong{color:#f4f7f8;text-align:right}
+    /* Top-Right Utility Bar + Status Pills */
+    .drv-tr-wrap{position:fixed;top:14px;right:14px;display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+    .drv-tr{padding:5px 7px;border-radius:12px;display:flex;align-items:center;gap:4px}
+    #drvClock{font:700 12.5px/1 ui-monospace,SFMono-Regular,Consolas,monospace;color:#f8fafc;padding:0 8px 0 6px;letter-spacing:.03em}
+    .drv-icon-btn{height:28px;min-width:28px;padding:0 8px;border-radius:8px;background:transparent;border:1px solid transparent;color:#cbd5e1;font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;transition:background .15s,color .15s}
+    .drv-icon-btn:hover{background:rgba(255,255,255,.1);color:#fff}
+    .drv-icon-btn[aria-pressed=true]{background:rgba(245,166,35,.18);color:#f5a623;border-color:rgba(245,166,35,.35)}
+    .drv-icon-btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    .drv-status-pill{pointer-events:auto;padding:5px 11px;border-radius:999px;background:rgba(15,20,28,.82);border:1px solid rgba(255,255,255,.1);font-size:11.5px;font-weight:600;color:#e2e8f0;display:inline-flex;align-items:center;gap:7px;transition:opacity .2s}
+    .drv-dot{width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e}
+    .drv-dot.amber{background:#f5a623;box-shadow:0 0 8px #f5a623}
+    #drvCarPill{display:none;gap:8px;padding:4px 10px}
+    #drvCarPill.show{display:inline-flex}
+    #drvCarPill button{background:none;border:none;color:#cbd5e1;font:600 11.5px inherit;cursor:pointer;padding:2px 4px}
+    #drvCarPill button:hover{color:#fff}
+    #drvCarPill .sit-btn{color:#f5a623;border-left:1px solid rgba(255,255,255,.14);padding-left:8px}
 
-    .drv-bc{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
-    #drvPrompt{pointer-events:auto;padding:7px 14px;border-radius:20px;background:#0e1419dd;border:1px solid #7dffb355;color:#e7fff0;font-size:12px;font-weight:600;letter-spacing:.03em;white-space:nowrap;backdrop-filter:blur(10px)}
-    .drv-cams{pointer-events:auto;display:flex;gap:4px;padding:4px;border-radius:8px;background:#0e1419cc;border:1px solid #ffffff24}
+    /* Bottom-Left Speedometer Card (exact SVG 240° arc + red limit ring + notch badge) */
+    .drv-bl{position:fixed;bottom:14px;left:14px;width:206px;padding:12px 13px 10px;display:flex;flex-direction:column;gap:8px;transition:opacity .2s}
+    .drv-bl-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .drv-gauge-wrap{position:relative;width:112px;height:96px;display:grid;place-items:center}
+    .drv-gauge-svg{width:112px;height:96px;overflow:visible}
+    .drv-gauge-val{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:10px}
+    #drvSpeed{font:800 32px/1 Inter,ui-monospace,sans-serif;color:#fff;letter-spacing:-.02em}
+    #drvSpeed.over{color:#ef4444}
+    .drv-unit{font:600 10px/1.2 Inter,sans-serif;color:#8b95a5;margin-top:2px}
+    .drv-bl-right{display:flex;flex-direction:column;align-items:center;gap:8px}
+    .drv-limit{width:38px;height:38px;border-radius:50%;border:3.5px solid #dc2626;background:#fff;color:#11161f;display:grid;place-items:center;font:800 14px/1 Inter,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+    .drv-notch-wrap{display:flex;flex-direction:column;align-items:center;gap:2px}
+    .drv-notch{min-width:44px;padding:5px 8px;border-radius:8px;text-align:center;font:800 14px/1 Inter,ui-monospace,sans-serif;background:#475569;color:#fff}
+    .drv-notch[data-state=power]{background:#16a34a;color:#ecfdf5}
+    .drv-notch[data-state=brake]{background:#d97706;color:#fffbeb}
+    .drv-notch[data-state=eb]{background:#dc2626;color:#fef2f2}
+    #drvNotchSub{font-size:10px;font-weight:600;color:#8b95a5}
+    .drv-bl-foot{display:flex;justify-content:space-between;padding-top:7px;border-top:1px solid rgba(255,255,255,.08);font-size:11px;color:#8b95a5}
+    .drv-bl-foot strong{color:#f1f5f9;font-weight:700}
 
-    .drv-br{position:fixed;bottom:16px;right:16px;padding:10px 12px;display:flex;flex-direction:column;gap:7px;min-width:215px}
-    .drv-row{display:flex;gap:6px}
-    .drv-row .drv-btn{flex:1;justify-content:center}
+    /* Bottom-Center Prompt Pill + 5-View Camera Switcher */
+    .drv-bc{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;transition:opacity .2s}
+    #drvPrompt{pointer-events:auto;padding:6px 13px;border-radius:10px;background:rgba(15,20,28,.86);border:1px solid rgba(255,255,255,.12);color:#f8fafc;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;backdrop-filter:blur(12px)}
+    #drvPrompt kbd{margin:0;padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);box-shadow:none;color:#cbd5e1;font:700 10.5px Inter,monospace}
+    .drv-cams{pointer-events:auto;display:flex;gap:3px;padding:4px;border-radius:12px}
+    .drv-cam-btn{min-width:58px;padding:5px 9px;border-radius:8px;background:transparent;border:none;color:#8b95a5;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;transition:background .15s,color .15s}
+    .drv-cam-btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .drv-cam-btn:hover{color:#e2e8f0;background:rgba(255,255,255,.06)}
+    .drv-cam-btn[aria-pressed=true]{background:rgba(255,255,255,.13);color:#fff}
+    .drv-cam-btn[aria-pressed=true] svg{stroke:#f5a623}
+
+    /* Bottom-Right Control Panel (exact tokyo-subway-sim card) */
+    .drv-br{position:fixed;bottom:14px;right:14px;width:210px;padding:11px 12px;display:flex;flex-direction:column;gap:8px;transition:opacity .2s}
+    .drv-br-head{display:flex;align-items:center;justify-content:space-between;font-size:12px}
+    .drv-br-mode{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:#f8fafc}
+    .drv-br-mode svg{width:14px;height:14px;stroke:#94a3b8;fill:none;stroke-width:2}
+    #drvAutoBtn{background:none;border:none;color:#f5a623;font:700 12px inherit;cursor:pointer;padding:2px 4px}
+    #drvAutoBtn:hover{color:#ffd175}
+    .drv-doors-cta{width:100%;padding:9px 10px;border-radius:9px;border:none;background:#f5a623;color:#11161f;font:700 12.5px/1 Inter,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:filter .15s,background .15s}
+    .drv-doors-cta:hover:not(:disabled){filter:brightness(1.08)}
+    .drv-doors-cta:disabled{background:rgba(255,255,255,.08);color:#64748b;cursor:not-allowed}
+    .drv-ctrl-grid{display:grid;grid-template-columns:1fr auto 1fr;gap:5px}
+    .drv-ctrl-btn{padding:8px 6px;border-radius:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.09);color:#e2e8f0;font:700 11.5px/1 Inter,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;transition:background .15s}
+    .drv-ctrl-btn:hover{background:rgba(255,255,255,.15);color:#fff}
+    .drv-ctrl-btn.brake{color:#f5a623}
+    .drv-ctrl-btn.power{color:#34d399}
+    .drv-ctrl-btn.coast{min-width:34px;color:#cbd5e1}
+    .drv-ctrl-row2{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+    .drv-ctrl-btn.eb{background:#2a161a;border-color:rgba(239,68,68,.28);color:#f87171}
+    .drv-ctrl-btn.eb:hover{background:#451a1f;color:#fecaca}
+    .drv-ctrl-btn[aria-pressed=true]{background:rgba(245,166,35,.2);border-color:rgba(245,166,35,.45);color:#f5a623}
+
+    /* Stops & Elevation Profile Modal (L or click Top-Left card) */
+    #drvRouteModal{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:rgba(5,8,14,.58);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+    #drvRouteModal[hidden]{display:none}
+    .drv-modal{pointer-events:auto;width:min(390px,100%);max-height:78vh;background:#11161f;border:1px solid rgba(255,255,255,.11);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.65);display:flex;flex-direction:column;overflow:hidden;color:#f8fafc}
+    .drv-m-head{padding:16px 18px 12px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+    .drv-m-title-row{display:flex;align-items:center;gap:9px}
+    .drv-m-title{font-size:15px;font-weight:700}
+    .drv-m-sub{font-size:11.5px;color:#8b95a5;margin-top:4px}
+    .drv-m-close{background:none;border:none;color:#8b95a5;font-size:20px;line-height:1;cursor:pointer;padding:2px 6px}
+    .drv-m-close:hover{color:#fff}
+    .drv-m-elev{padding:12px 18px;border-bottom:1px solid rgba(255,255,255,.08)}
+    .drv-m-elev-head{display:flex;justify-content:space-between;font-size:11px;color:#8b95a5;margin-bottom:8px}
+    #drvElevSvg{display:block;width:100%;height:78px;border-radius:8px;background:#0a0e15}
+    .drv-m-elev-axis{display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-top:5px}
+    .drv-m-list{padding:10px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:0;flex:1}
+    .drv-stop-row{position:relative;display:flex;align-items:center;gap:12px;padding:9px 0 9px 18px;font-size:12.5px}
+    .drv-stop-row:before{content:'';position:absolute;left:5px;top:0;bottom:0;width:3px;background:#f5a623}
+    .drv-stop-row:first-child:before{top:50%}
+    .drv-stop-row:last-child:before{bottom:50%}
+    .drv-stop-node{position:absolute;left:1px;width:11px;height:11px;border-radius:3px;border:2px solid #f5a623;background:#11161f}
+    .drv-stop-row.passed .drv-stop-node{background:#f5a623}
+    .drv-stop-row.current .drv-stop-node{background:#f5a623;box-shadow:0 0 10px #f5a623}
+    .drv-stop-code{font-size:11px;font-weight:700;color:#8b95a5;min-width:34px}
+    .drv-stop-name{font-weight:600;color:#f1f5f9}
+    .drv-stop-row.passed .drv-stop-name{color:#64748b}
+    .drv-stop-dist{margin-left:auto;font-size:11.5px;color:#8b95a5}
+    .drv-stop-row.current .drv-stop-dist{color:#f5a623;font-weight:700}
+    .drv-m-foot{padding:12px 18px;border-top:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#8b95a5}
+    .drv-m-foot button{background:none;border:none;color:#f5a623;font:700 12px inherit;cursor:pointer}
     @media(max-width:860px){
-      .drv-bc{bottom:auto;top:76px}
-      #drvPrompt{font-size:11px;white-space:normal;text-align:center;max-width:calc(100vw - 24px)}
-      .drv-bl{gap:10px;padding:9px 11px}
-      #drvSpeed{font-size:28px;min-width:50px}
-      .drv-br{min-width:175px;padding:8px}
+      .drv-bc{bottom:auto;top:68px}
+      .drv-bl{width:176px;padding:9px}
+      .drv-br{width:184px;padding:9px}
     }
     .card-top{display:flex;align-items:center;gap:14px}
     .card-badge{flex:none;width:46px;height:46px;border-radius:8px;border:3px solid var(--card-accent);background:#f6f5f0;color:#121820;display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 12px/13px Arial,sans-serif}
@@ -380,67 +455,164 @@
       </div>
     </div>
   </div>
-  <!-- Drive Mode HUD Overlay -->
+  <!-- Drive Mode HUD Overlay (tokyo-subway-sim exact layout) -->
   <div id="driveHud" hidden>
-    <div class="drv-card drv-tl">
-      <span class="drv-route-tag">TSURUMI → KAWASAKI → TŌKYŌ</span>
-      <div class="drv-next-row">
-        <span class="drv-code" id="drvNextCode">JT04</span>
-        <span class="drv-next-name" id="drvNextName">川崎 Kawasaki</span>
-      </div>
-      <div class="drv-meta">
-        <span>Next stop: <span class="drv-dist" id="drvDist">1.15 km</span></span>
-        <span id="drvGrade">+0.0‰</span>
-      </div>
-      <div class="drv-prog"><div id="drvProgressFill"></div></div>
+    <!-- Top-Left Station & Distance Card -->
+    <div class="drv-tl-wrap drv-hideable">
+      <button class="drv-glass drv-tl" id="drvRouteBtn" type="button" title="Stops & Elevation Profile [L]">
+        <div class="drv-tl-r1">
+          <span class="drv-line-badge" id="drvLineBadge">JT</span>
+          <span class="drv-line-name">Tōkaidō Corridor</span>
+          <span class="drv-line-to">to Tōkyō</span>
+          <span class="drv-chev">▾</span>
+        </div>
+        <div class="drv-tl-r2">
+          <span class="drv-st-verb" id="drvStVerb">At</span>
+          <span class="drv-next-name" id="drvNextName">Tsurumi</span>
+          <span class="drv-code-sub" id="drvNextCode">JK15</span>
+          <span class="drv-dist" id="drvDist">Next · Kawasaki</span>
+        </div>
+      </button>
+      <div class="drv-sub-pill"><b>E233-3000</b> · 6 cars · Tsurumi → Tōkyō</div>
     </div>
 
-    <div class="drv-card drv-tr">
-      <span id="drvClock">--:--:-- JST</span>
-      <button class="drv-btn" id="drvSimSpeedBtn" type="button">1×</button>
-      <button class="drv-btn" id="drvTimeBtn" type="button">Day</button>
-      <button class="drv-btn" id="drvMuteBtn" type="button" aria-pressed="false">Sound</button>
-      <button class="drv-btn" id="drvMenuBtn" type="button">Menu [G]</button>
+    <!-- Top-Right Utility Bar + Status Pills -->
+    <div class="drv-tr-wrap">
+      <div class="drv-glass drv-tr">
+        <span id="drvClock">--:--:--</span>
+        <button class="drv-icon-btn" id="drvSimSpeedBtn" type="button" title="Simulation speed">1×</button>
+        <button class="drv-icon-btn" id="drvPauseBtn" type="button" aria-pressed="false" title="Pause [P]">
+          <svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        </button>
+        <button class="drv-icon-btn" id="drvMuteBtn" type="button" aria-pressed="false" title="Sound [M]">
+          <svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>
+        </button>
+        <button class="drv-icon-btn" id="drvTimeBtn" type="button" title="Time of day [T]">Sunset</button>
+        <button class="drv-icon-btn" id="drvHideBtn" type="button" aria-pressed="false" title="Toggle HUD [H]">
+          <svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button class="drv-icon-btn" id="drvMenuBtn" type="button" title="Station Menu [G]">
+          <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+      </div>
+      <div class="drv-status-pill drv-hideable" id="drvStatusPill">
+        <span class="drv-dot" id="drvStatusDot"></span>
+        <span id="drvStatusText">Doors open · right</span>
+      </div>
+      <div class="drv-status-pill drv-hideable" id="drvCarPill">
+        <button id="drvCarPrev" type="button">‹</button>
+        <span id="drvCarLabel">Car 1</span>
+        <button id="drvCarNext" type="button">›</button>
+        <button id="drvSitBtn" class="sit-btn" type="button">Sit</button>
+      </div>
     </div>
 
-    <div class="drv-card drv-bl">
-      <div class="drv-spd-box">
-        <span id="drvSpeed">0</span>
-        <span class="drv-unit">km/h</span>
+    <!-- Bottom-Left Speedometer Card -->
+    <div class="drv-glass drv-bl drv-hideable">
+      <div class="drv-bl-top">
+        <div class="drv-gauge-wrap">
+          <svg class="drv-gauge-svg" viewBox="0 0 120 104" aria-hidden="true">
+            <path d="M 22 86 A 46 46 0 1 1 98 86" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="7" stroke-linecap="round"/>
+            <path id="drvArcFill" d="M 22 86 A 46 46 0 1 1 98 86" fill="none" stroke="#f5a623" stroke-width="7" stroke-linecap="round" stroke-dasharray="216" stroke-dashoffset="216"/>
+            <circle cx="22" cy="86" r="3.2" fill="#f5a623"/>
+          </svg>
+          <div class="drv-gauge-val">
+            <span id="drvSpeed">0</span>
+            <span class="drv-unit">km/h</span>
+          </div>
+        </div>
+        <div class="drv-bl-right">
+          <div class="drv-limit" id="drvLimit" title="Speed limit">95</div>
+          <div class="drv-notch-wrap">
+            <div class="drv-notch" id="drvNotch" data-state="brake">B3</div>
+            <span id="drvNotchSub">Brake</span>
+          </div>
+        </div>
       </div>
-      <div class="drv-limit" id="drvLimit" title="Speed limit">95</div>
-      <div class="drv-notch" id="drvNotch" data-state="brake">B3</div>
-      <div class="drv-stats">
-        <span>Target</span><strong id="drvTarget">95 km/h</strong>
-        <span>Braking</span><strong id="drvBraking">0 m</strong>
+      <div class="drv-bl-foot">
+        <span>Target <strong id="drvTarget">95 km/h</strong></span>
+        <span>Braking <strong id="drvBraking">0 m</strong></span>
       </div>
     </div>
 
-    <div class="drv-bc">
-      <div id="drvPrompt">Doors open (Right) · Press [Space] to close doors &amp; depart</div>
-      <div class="drv-cams">
-        <button class="drv-btn" data-cam="cab" type="button" aria-pressed="true">1 Cab</button>
-        <button class="drv-btn" data-cam="front" type="button" aria-pressed="false">2 Front</button>
-        <button class="drv-btn" data-cam="chase" type="button" aria-pressed="false">3 Chase</button>
+    <!-- Bottom-Center Prompt + 5-View Camera Switcher -->
+    <div class="drv-bc drv-hideable">
+      <div id="drvPrompt"><span id="drvPromptText">Close the doors to depart</span><kbd id="drvPromptKey">Space</kbd></div>
+      <div class="drv-glass drv-cams">
+        <button class="drv-cam-btn" data-cam="cab" type="button" aria-pressed="true">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M9 16v4M15 16v4"/></svg>
+          <span>Cab</span>
+        </button>
+        <button class="drv-cam-btn" data-cam="interior" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M4 18V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11"/><path d="M2 18h20M7 11h10"/></svg>
+          <span>Interior</span>
+        </button>
+        <button class="drv-cam-btn" data-cam="window" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 13h18M12 5v14"/></svg>
+          <span>Window</span>
+        </button>
+        <button class="drv-cam-btn" data-cam="exterior" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="14" rx="3"/><path d="M4 11h16M8 17l-2 4M16 17l2 4"/></svg>
+          <span>Exterior</span>
+        </button>
+        <button class="drv-cam-btn" data-cam="front" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+          <span>Front</span>
+        </button>
       </div>
     </div>
 
-    <div class="drv-card drv-br">
-      <div class="drv-row">
-        <button class="drv-btn" id="drvAutoBtn" type="button" aria-pressed="false">Manual Drive</button>
-        <button class="drv-btn" id="drvAssistBtn" type="button" aria-pressed="true">Assist</button>
+    <!-- Bottom-Right Control Panel -->
+    <div class="drv-glass drv-br drv-hideable">
+      <div class="drv-br-head">
+        <span class="drv-br-mode">
+          <svg viewBox="0 0 24 24"><path d="M12 13l4-4"/><path d="M5.6 18.4a9 9 0 1 1 12.8 0"/></svg>
+          <span id="drvModeTitle">Driving</span>
+        </span>
+        <button id="drvAutoBtn" type="button" aria-pressed="false">Ride →</button>
       </div>
-      <div class="drv-row">
-        <button class="drv-btn" id="drvDoorsBtn" type="button" aria-pressed="true">Close Doors [Space]</button>
+      <button class="drv-doors-cta" id="drvDoorsBtn" type="button" aria-pressed="true">Close doors</button>
+      <div class="drv-ctrl-grid">
+        <button class="drv-ctrl-btn brake" id="drvBrakeBtn" type="button">« Brake</button>
+        <button class="drv-ctrl-btn coast" id="drvCoastBtn" type="button">N</button>
+        <button class="drv-ctrl-btn power" id="drvPowerBtn" type="button">Power »</button>
       </div>
-      <div class="drv-row">
-        <button class="drv-btn brake" id="drvBrakeBtn" type="button">Brake [S]</button>
-        <button class="drv-btn" id="drvCoastBtn" type="button">N</button>
-        <button class="drv-btn power" id="drvPowerBtn" type="button">Power [W]</button>
+      <div class="drv-ctrl-row2">
+        <button class="drv-ctrl-btn eb" id="drvEbBtn" type="button">Emergency</button>
+        <button class="drv-ctrl-btn" id="drvAssistBtn" type="button" aria-pressed="true">Brake assist</button>
       </div>
-      <div class="drv-row">
-        <button class="drv-btn eb" id="drvEbBtn" type="button">EB [B]</button>
-        <button class="drv-btn" id="drvHornBtn" type="button">Horn [H]</button>
+    </div>
+
+    <!-- Stops & Elevation Profile Modal (L) -->
+    <div id="drvRouteModal" hidden>
+      <div class="drv-modal">
+        <div class="drv-m-head">
+          <div>
+            <div class="drv-m-title-row">
+              <span class="drv-line-badge">JT</span>
+              <span class="drv-m-title">Tōkaidō Corridor to Tōkyō</span>
+            </div>
+            <div class="drv-m-sub">E233-3000 · 6 cars · Tsurumi → Kawasaki → Tōkyō</div>
+          </div>
+          <button class="drv-m-close" id="drvModalClose" type="button" aria-label="Close">×</button>
+        </div>
+        <div class="drv-m-elev">
+          <div class="drv-m-elev-head">
+            <span>Elevation profile</span>
+            <span id="drvModalGrade">Est. grade +0.0‰</span>
+          </div>
+          <svg id="drvElevSvg" viewBox="0 0 350 78" preserveAspectRatio="none"></svg>
+          <div class="drv-m-elev-axis">
+            <span>Tsurumi</span>
+            <span>Approximate · vertical scale exaggerated</span>
+            <span>Tōkyō</span>
+          </div>
+        </div>
+        <div class="drv-m-list" id="drvStopList"></div>
+        <div class="drv-m-foot">
+          <span id="drvTraveled">0 m traveled</span>
+          <button id="drvModalBack" type="button">Back to trip →</button>
+        </div>
       </div>
     </div>
   </div>

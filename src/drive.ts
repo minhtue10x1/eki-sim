@@ -17,7 +17,6 @@ import {
   CabDisplays,
   createBallastTexture,
   createBuildingFacadeTextures,
-  createClipboardTexture,
   createConcreteTexture,
   createPlatformTileTexture,
   createSkyTexture,
@@ -26,9 +25,12 @@ import {
   createTrainSideEmissiveTexture,
   createTrainSideTexture,
 } from './driveTextures'
+import { buildPassengerInterior, buildTokyoCab } from './driveInterior'
 
-type CameraView = 'cab' | 'front' | 'chase'
+type CameraView = 'cab' | 'interior' | 'window' | 'exterior' | 'front'
 type DriveTime = 'day' | 'sunset' | 'night'
+
+const CAMERA_ORDER: readonly CameraView[] = ['cab', 'interior', 'window', 'exterior', 'front']
 
 const TIME_PALETTES: Record<
   DriveTime,
@@ -130,7 +132,6 @@ function buildDetailedStation(
     opacity: 0.36,
   })
 
-  // Main platform slab & coping edge
   const deck = new T.Mesh(new T.BoxGeometry(7.2, 1.15, len), deckMat)
   deck.position.set(5.3, 0.45, midZ)
   g.add(deck)
@@ -139,12 +140,10 @@ function buildDetailedStation(
   wall.position.set(1.72, 0.45, midZ)
   g.add(wall)
 
-  // Yellow tactile strip
   const tactile = new T.Mesh(new T.BoxGeometry(0.34, 0.025, len), tactileMat)
   tactile.position.set(2.38, 1.04, midZ)
   g.add(tactile)
 
-  // Platform Screen Doors (with glass top + metallic frame + line stripe) or Open Edge Safety Line
   if (st.hasGates) {
     const lower = new T.Mesh(new T.BoxGeometry(0.16, 0.62, len - 4), silverMetal)
     lower.position.set(1.88, 1.34, midZ)
@@ -164,7 +163,6 @@ function buildDetailedStation(
     g.add(safety)
   }
 
-  // Canopy roof, steel fascia, longitudinal fluorescent light bars & pillars
   const roof = new T.Mesh(new T.BoxGeometry(7.8, 0.28, len * 0.9), roofMat)
   roof.position.set(5.3, 4.95, midZ)
   g.add(roof)
@@ -190,7 +188,6 @@ function buildDetailedStation(
     g.add(col)
   }
 
-  // Overhead illuminated station signs
   const signMat = createStationSignMat(st)
   const signGeo = new T.BoxGeometry(2.65, 0.84, 0.16)
   for (const sz of [14, 48, 84, 120]) {
@@ -203,7 +200,6 @@ function buildDetailedStation(
     g.add(sMesh)
   }
 
-  // Iconic 停 STOP sign right at z = 0 with glowing green approach indicator
   const stopPost = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 2.8, 8), darkMetal)
   stopPost.position.set(1.88, 1.85, -0.4)
   g.add(stopPost)
@@ -211,7 +207,6 @@ function buildDetailedStation(
   stopBoard.position.set(1.88, 2.55, -0.4)
   g.add(stopBoard)
 
-  // Trackside 3-aspect departure signal ahead of platform
   const sigPost = new T.Mesh(new T.CylinderGeometry(0.06, 0.07, 4.4, 8), darkMetal)
   sigPost.position.set(2.15, 2.2, -16)
   g.add(sigPost)
@@ -240,17 +235,16 @@ function buildTrainConsist(livery: 'shonan' | 'keihin', forwardDir: 1 | -1): T.G
   const roofMat = new T.MeshStandardMaterial({ color: 0x9aa2a6, roughness: 0.5, metalness: 0.45 })
   const underMat = new T.MeshStandardMaterial({ color: 0x25282b, roughness: 0.78, metalness: 0.35 })
   const faceMat = new T.MeshStandardMaterial({ color: 0xdfe3e4, roughness: 0.32, metalness: 0.4 })
-  const maskMat = new T.MeshStandardMaterial({ color: 0x161c22, roughness: 0.2, metalness: 0.6 })
+  const maskMat = new T.MeshStandardMaterial({ color: 0x161c22, roughness: 0.16, metalness: 0.65 })
   const stripeMat = new T.MeshStandardMaterial({
     color: livery === 'shonan' ? 0xf68b1e : 0x00a9e0,
-    roughness: 0.38,
+    roughness: 0.36,
     metalness: 0.25,
   })
-  const greenStripeMat = new T.MeshStandardMaterial({ color: 0x008c45, roughness: 0.38, metalness: 0.25 })
+  const greenStripeMat = new T.MeshStandardMaterial({ color: 0x008c45, roughness: 0.36, metalness: 0.25 })
   const hlMat = new T.MeshBasicMaterial({ color: 0xfff8de })
   const tlMat = new T.MeshBasicMaterial({ color: 0xe82a1a })
 
-  // BoxGeometry material order: [+x, -x, +y, -y, +z, -z]
   const carMats = [sideMat, sideMat, roofMat, underMat, faceMat, faceMat]
 
   for (let i = 0; i < 6; i++) {
@@ -259,24 +253,20 @@ function buildTrainConsist(livery: 'shonan' | 'keihin', forwardDir: 1 | -1): T.G
     car.position.set(0, 1.92, cz)
     g.add(car)
 
-    // Underbody bogie skirt
     const under = new T.Mesh(new T.BoxGeometry(2.54, 0.52, 18.8), underMat)
     under.position.set(0, 0.38, cz)
     g.add(under)
 
-    // Rooftop AC unit
     const ac = new T.Mesh(new T.BoxGeometry(1.75, 0.26, 4.8), roofMat)
     ac.position.set(0, 3.45, cz)
     g.add(ac)
 
-    // Gangway connector between cars
     if (i < 5) {
       const gang = new T.Mesh(new T.BoxGeometry(1.85, 2.3, 0.75), underMat)
       gang.position.set(0, 1.85, cz + forwardDir * 10.15)
       g.add(gang)
     }
 
-    // Pantograph on cars 2 & 5
     if (i === 1 || i === 4) {
       const panBase = new T.Mesh(new T.BoxGeometry(1.4, 0.14, 1.6), underMat)
       panBase.position.set(0, 3.42, cz + forwardDir * 5.2)
@@ -291,25 +281,37 @@ function buildTrainConsist(livery: 'shonan' | 'keihin', forwardDir: 1 | -1): T.G
     }
   }
 
-  // Sculpted Lead Nose & Rear End
   for (const isLead of [true, false]) {
     const zEnd = isLead ? forwardDir * 0.18 : forwardDir * (10 + 5 * 20.3 + 9.85)
     const dir = isLead ? -forwardDir : forwardDir
-    const mask = new T.Mesh(new T.BoxGeometry(2.68, 1.62, 0.12), maskMat)
+    const mask = new T.Mesh(new T.BoxGeometry(2.68, 1.62, 0.14), maskMat)
     mask.position.set(0, 2.28, zEnd + dir * 0.04)
     g.add(mask)
-    const band = new T.Mesh(new T.BoxGeometry(2.74, 0.34, 0.12), stripeMat)
+    // Coupler & front skirt
+    const skirt = new T.Mesh(new T.BoxGeometry(2.64, 0.46, 0.24), underMat)
+    skirt.position.set(0, 0.48, zEnd + dir * 0.08)
+    g.add(skirt)
+    const coupler = new T.Mesh(new T.BoxGeometry(0.42, 0.28, 0.48), underMat)
+    coupler.position.set(0, 0.74, zEnd + dir * 0.26)
+    g.add(coupler)
+
+    const band = new T.Mesh(new T.BoxGeometry(2.74, 0.34, 0.14), stripeMat)
     band.position.set(0, 1.12, zEnd + dir * 0.05)
     g.add(band)
     if (livery === 'shonan') {
-      const gBand = new T.Mesh(new T.BoxGeometry(2.74, 0.12, 0.13), greenStripeMat)
+      const gBand = new T.Mesh(new T.BoxGeometry(2.74, 0.12, 0.15), greenStripeMat)
       gBand.position.set(0, 1.32, zEnd + dir * 0.05)
       g.add(gBand)
     }
     for (const sx of [-0.96, 0.96]) {
-      const lamp = new T.Mesh(new T.BoxGeometry(0.32, 0.14, 0.08), isLead ? hlMat : tlMat)
-      lamp.position.set(sx, 2.94, zEnd + dir * 0.09)
+      const lamp = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.08, 12), isLead ? hlMat : tlMat)
+      lamp.rotation.x = Math.PI / 2
+      lamp.position.set(sx, 2.94, zEnd + dir * 0.1)
       g.add(lamp)
+      const tail = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 0.08, 10), isLead ? tlMat : hlMat)
+      tail.rotation.x = Math.PI / 2
+      tail.position.set(sx, 1.48, zEnd + dir * 0.1)
+      g.add(tail)
     }
   }
   return g
@@ -331,9 +333,8 @@ export async function startDriveMode() {
   renderer.toneMappingExposure = TIME_PALETTES.sunset.exposure
 
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 560)
+  const camera = new T.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.06, 560)
 
-  // Sky Dome (smooth gradient + clouds + stars per time of day)
   const skyTextures: Record<DriveTime, T.CanvasTexture> = {
     day: createSkyTexture('day'),
     sunset: createSkyTexture('sunset'),
@@ -358,17 +359,14 @@ export async function startDriveMode() {
   sun.position.set(...TIME_PALETTES[driveTime].sunPos)
   scene.add(sun)
 
-  // Dynamic headlight point light illuminating rails/platforms ahead of the train
   const headlight = new T.PointLight(0xfff1d0, TIME_PALETTES[driveTime].headlightInt, 75, 1.4)
   scene.add(headlight)
 
-  // Shared Procedural PBR Textures
   const ballastTex = createBallastTexture()
   const concreteTex = createConcreteTexture()
   const platformTileTex = createPlatformTileTexture()
   const facadeTex = createBuildingFacadeTextures(true)
 
-  // Ground plane
   const ground = new T.Mesh(
     new T.PlaneGeometry(1400, 1400),
     new T.MeshStandardMaterial({ color: 0x262c32, roughness: 0.95 })
@@ -377,7 +375,6 @@ export async function startDriveMode() {
   ground.position.y = -4.2
   scene.add(ground)
 
-  // Tama River shimmering water (1480m .. 1860m)
   const river = new T.Mesh(
     new T.PlaneGeometry(420, TAMA_BRIDGE_END - TAMA_BRIDGE_START + 60),
     new T.MeshStandardMaterial({ color: 0x1e4c70, roughness: 0.18, metalness: 0.55 })
@@ -387,7 +384,6 @@ export async function startDriveMode() {
   river.position.set(trackCenterX(bridgeMid), -2.4, -bridgeMid)
   scene.add(river)
 
-  // Detailed Tama River Warren Steel Truss Bridge (多摩川橋梁)
   const bridgeGroup = new T.Group()
   const trussMat = new T.MeshStandardMaterial({ color: 0x456072, roughness: 0.48, metalness: 0.62 })
   const pierMat = new T.MeshStandardMaterial({ map: concreteTex, roughness: 0.85 })
@@ -399,7 +395,6 @@ export async function startDriveMode() {
     const seg = new T.Group()
     seg.position.set(cx, cy, -(bs + spanLen * 0.5))
     seg.rotation.y = yaw
-    // Concrete river pier under each span joint
     const pier = new T.Mesh(new T.BoxGeometry(11.5, 8, 2.2), pierMat)
     pier.position.set(-2.1, -4.4, -spanLen * 0.5)
     seg.add(pier)
@@ -429,7 +424,6 @@ export async function startDriveMode() {
   }
   scene.add(bridgeGroup)
 
-  // Tokyo Tower landmark near Shimbashi
   const tower = new T.Group()
   tower.position.set(trackCenterX(5700) - 110, -4.0, -5720)
   const redTower = new T.MeshStandardMaterial({ color: 0xe64026, roughness: 0.45, emissive: 0x551208, emissiveIntensity: 0.4 })
@@ -447,12 +441,11 @@ export async function startDriveMode() {
   tower.add(spireLight)
   scene.add(tower)
 
-  // All 7 detailed stations along Tsurumi -> Tokyo
   for (const st of ROUTE_STATIONS) {
     scene.add(buildDetailedStation(st, platformTileTex, concreteTex))
   }
 
-  // --- Recycled PBR Track, Viaduct Parapets, Catenary Wires & Textured Cityscape ---
+  // Recycled PBR Track, Viaduct, Catenary Wires & Textured Cityscape
   const SLAB_COUNT = 54
   const SLAB_LEN = 10
   const slabMesh = new T.InstancedMesh(
@@ -463,7 +456,6 @@ export async function startDriveMode() {
   slabMesh.frustumCulled = false
   scene.add(slabMesh)
 
-  // Concrete viaduct sidewalls flanking the double tracks
   const wallMesh = new T.InstancedMesh(
     new T.BoxGeometry(0.42, 1.35, SLAB_LEN + 0.25),
     new T.MeshStandardMaterial({ map: concreteTex, roughness: 0.84, metalness: 0.05 }),
@@ -472,7 +464,6 @@ export async function startDriveMode() {
   wallMesh.frustumCulled = false
   scene.add(wallMesh)
 
-  // Specular metallic steel rails (4 rails = 2 tracks)
   const railMesh = new T.InstancedMesh(
     new T.BoxGeometry(0.085, 0.15, SLAB_LEN + 0.25),
     new T.MeshStandardMaterial({ color: 0xc2c8cc, roughness: 0.24, metalness: 0.88 }),
@@ -481,7 +472,6 @@ export async function startDriveMode() {
   railMesh.frustumCulled = false
   scene.add(railMesh)
 
-  // Overhead contact & messenger wires (4 continuous segmented wires!)
   const wireMesh = new T.InstancedMesh(
     new T.BoxGeometry(0.032, 0.032, SLAB_LEN + 0.25),
     new T.MeshBasicMaterial({ color: 0x1e2226 }),
@@ -490,7 +480,6 @@ export async function startDriveMode() {
   wireMesh.frustumCulled = false
   scene.add(wireMesh)
 
-  // Sleepers
   const SLEEPER_COUNT = 260
   const sleeperMesh = new T.InstancedMesh(
     new T.BoxGeometry(2.15, 0.13, 0.26),
@@ -500,7 +489,6 @@ export async function startDriveMode() {
   sleeperMesh.frustumCulled = false
   scene.add(sleeperMesh)
 
-  // Catenary Portals (every 30m)
   const PORTAL_COUNT = 18
   const portalSteel = new T.MeshStandardMaterial({ color: 0x737b80, roughness: 0.45, metalness: 0.6 })
   const portalPostMesh = new T.InstancedMesh(new T.BoxGeometry(0.28, 7.4, 0.28), portalSteel, PORTAL_COUNT * 2)
@@ -510,7 +498,6 @@ export async function startDriveMode() {
   portalBeamMesh.frustumCulled = false
   scene.add(portalBeamMesh)
 
-  // Textured Japanese Cityscape Buildings + Red Rooftop Beacons
   const BLDG_COUNT = 80
   const bldgMat = new T.MeshStandardMaterial({
     map: facadeTex.colorTex,
@@ -532,126 +519,19 @@ export async function startDriveMode() {
   beaconMesh.frustumCulled = false
   scene.add(beaconMesh)
 
-  // --- Player Train: Detailed 6-Car E233 Exterior + High-Detail 3D Cab Interior ---
+  // --- Player Train: 3D Cab + 3D Passenger Car Interior + 6-Car Exterior ---
   const playerTrain = new T.Group()
   scene.add(playerTrain)
+
+  const cabRig = buildTokyoCab(displays)
+  playerTrain.add(cabRig.group)
+
+  const interiorGroup = buildPassengerInterior()
+  playerTrain.add(interiorGroup)
 
   const exteriorGroup = buildTrainConsist('shonan', 1)
   playerTrain.add(exteriorGroup)
 
-  // Detailed 3D E233 Cab Interior (visible in Cab View)
-  const cabGroup = new T.Group()
-  playerTrain.add(cabGroup)
-
-  const cabShellMat = new T.MeshStandardMaterial({ color: 0x1c2228, roughness: 0.55, metalness: 0.35 })
-  const cabConsoleMat = new T.MeshStandardMaterial({ color: 0x2a333c, roughness: 0.42, metalness: 0.45 })
-  const cabMetalMat = new T.MeshStandardMaterial({ color: 0x9aa4ac, roughness: 0.25, metalness: 0.85 })
-  const cabGripMat = new T.MeshStandardMaterial({ color: 0x111518, roughness: 0.65, metalness: 0.15 })
-  const cabRoofMat = new T.MeshStandardMaterial({ color: 0x262d34, roughness: 0.72 })
-
-  // Lower curved/beveled dashboard desk & instrument hood (framed clearly above bottom HUD!)
-  const deskMain = new T.Mesh(new T.BoxGeometry(2.74, 0.56, 1.05), cabConsoleMat)
-  deskMain.position.set(0, 1.56, 0.62)
-  cabGroup.add(deskMain)
-
-  const deskSlope = new T.Mesh(new T.BoxGeometry(2.68, 0.28, 0.72), cabShellMat)
-  deskSlope.position.set(0, 1.88, 0.54)
-  deskSlope.rotation.x = 0.28
-  cabGroup.add(deskSlope)
-
-  // Angled instrument binnacle hood housing the 2 live LCD displays
-  const hood = new T.Mesh(new T.BoxGeometry(1.18, 0.36, 0.36), cabShellMat)
-  hood.position.set(-0.42, 2.08, 0.56)
-  hood.rotation.x = -0.22
-  cabGroup.add(hood)
-
-  // LIVE LEFT LCD (Analog Speedometer + ATS + Notch Bar)
-  const leftLcdMat = new T.MeshBasicMaterial({ map: displays.leftTex })
-  const leftLcd = new T.Mesh(new T.PlaneGeometry(0.46, 0.34), leftLcdMat)
-  leftLcd.position.set(-0.67, 2.08, 0.75)
-  leftLcd.rotation.x = -0.22
-  cabGroup.add(leftLcd)
-
-  // LIVE RIGHT LCD (TIMS Train Status + 6-Car Door Diagram)
-  const rightLcdMat = new T.MeshBasicMaterial({ map: displays.rightTex })
-  const rightLcd = new T.Mesh(new T.PlaneGeometry(0.46, 0.34), rightLcdMat)
-  rightLcd.position.set(-0.16, 2.08, 0.75)
-  rightLcd.rotation.x = -0.22
-  cabGroup.add(rightLcd)
-
-  // Left-side driver switch panel + illuminated status LEDs
-  const switchPanel = new T.Mesh(new T.BoxGeometry(0.32, 0.22, 0.55), cabConsoleMat)
-  switchPanel.position.set(-1.12, 1.94, 0.88)
-  cabGroup.add(switchPanel)
-  for (let i = 0; i < 4; i++) {
-    const led = new T.Mesh(
-      new T.BoxGeometry(0.032, 0.02, 0.032),
-      new T.MeshBasicMaterial({ color: i === 0 ? 0x2ecc71 : i === 1 ? 0x00a9e0 : 0xff9f43 })
-    )
-    led.position.set(-1.12, 2.06, 0.72 + i * 0.09)
-    cabGroup.add(led)
-  }
-
-  // Driver's timetable clipboard (運転時刻表) on the center-right console
-  const clipBoard = new T.Mesh(
-    new T.BoxGeometry(0.24, 0.32, 0.018),
-    new T.MeshStandardMaterial({ map: createClipboardTexture(), roughness: 0.65 })
-  )
-  clipBoard.position.set(0.34, 2.08, 0.64)
-  clipBoard.rotation.set(-0.48, -0.18, 0)
-  cabGroup.add(clipBoard)
-
-  // Sculpted Master Controller (MasCon) housing + detent plate + tilting lever
-  const masconBase = new T.Mesh(new T.BoxGeometry(0.26, 0.24, 0.34), cabShellMat)
-  masconBase.position.set(-0.90, 1.94, 0.92)
-  cabGroup.add(masconBase)
-  const detentPlate = new T.Mesh(new T.BoxGeometry(0.08, 0.02, 0.28), cabMetalMat)
-  detentPlate.position.set(-0.90, 2.07, 0.92)
-  cabGroup.add(detentPlate)
-
-  const leverPivot = new T.Group()
-  leverPivot.position.set(-0.90, 2.02, 0.92)
-  cabGroup.add(leverPivot)
-  const leverArm = new T.Mesh(new T.CylinderGeometry(0.016, 0.02, 0.24, 10), cabMetalMat)
-  leverArm.position.set(0, 0.12, 0)
-  leverPivot.add(leverArm)
-  const leverHandle = new T.Mesh(new T.CylinderGeometry(0.026, 0.026, 0.18, 12), cabGripMat)
-  leverHandle.rotation.z = Math.PI / 2
-  leverHandle.position.set(0, 0.24, 0)
-  leverPivot.add(leverHandle)
-
-  // Windshield pillars, roof header, sun visor & animated wiper
-  for (const [px, w] of [[-1.32, 0.18], [0.16, 0.07], [1.32, 0.18]] as const) {
-    const pil = new T.Mesh(new T.BoxGeometry(w, 1.56, 0.14), cabShellMat)
-    pil.position.set(px, 2.52, 0.26)
-    pil.rotation.x = 0.12
-    cabGroup.add(pil)
-  }
-  const cabTop = new T.Mesh(new T.BoxGeometry(2.84, 0.36, 1.45), cabRoofMat)
-  cabTop.position.set(0, 3.24, 0.86)
-  cabGroup.add(cabTop)
-  const visor = new T.Mesh(
-    new T.BoxGeometry(1.12, 0.22, 0.02),
-    new T.MeshStandardMaterial({ color: 0x0b1620, transparent: true, opacity: 0.62, roughness: 0.2 })
-  )
-  visor.position.set(-0.52, 3.04, 0.34)
-  visor.rotation.x = 0.25
-  cabGroup.add(visor)
-
-  // Windshield wiper pivot
-  const wiperPivot = new T.Group()
-  wiperPivot.position.set(-0.56, 1.86, 0.18)
-  cabGroup.add(wiperPivot)
-  const wiperArm = new T.Mesh(new T.BoxGeometry(0.022, 0.62, 0.02), cabGripMat)
-  wiperArm.position.set(0, 0.31, 0)
-  wiperPivot.add(wiperArm)
-
-  // Subtle cab interior ambient light so dashboard details stay crisp at night
-  const cabLight = new T.PointLight(0xd8ecff, 0.45, 3.2)
-  cabLight.position.set(-0.35, 2.85, 0.95)
-  cabGroup.add(cabLight)
-
-  // --- Detailed Oncoming Passing Train (Keihin-Tōhoku E233-1000) ---
   const oncoming = buildTrainConsist('keihin', -1)
   scene.add(oncoming)
 
@@ -666,12 +546,14 @@ export async function startDriveMode() {
   let simSpeed = 1
   let paused = false
   let view: CameraView = 'cab'
+  let interiorCar = 1
+  let sitting = false
   let dwellTimer = 0
   let stopGradeText = ''
   let routeComplete = false
   let oncomingS = 540
 
-  // Smooth mouse-drag look offsets (like tokyo-subway-sim!)
+  // Smooth mouse-drag look
   let lookYaw = 0, lookPitch = 0
   let targetLookYaw = 0, targetLookPitch = 0
   let dragging = false, lastX = 0, lastY = 0
@@ -683,32 +565,110 @@ export async function startDriveMode() {
   })
   window.addEventListener('pointermove', e => {
     if (!dragging) return
-    targetLookYaw = T.MathUtils.clamp(targetLookYaw - (e.clientX - lastX) * 0.0032, -0.85, 0.85)
-    targetLookPitch = T.MathUtils.clamp(targetLookPitch - (e.clientY - lastY) * 0.0028, -0.45, 0.45)
+    targetLookYaw = T.MathUtils.clamp(targetLookYaw - (e.clientX - lastX) * 0.0032, -1.1, 1.1)
+    targetLookPitch = T.MathUtils.clamp(targetLookPitch - (e.clientY - lastY) * 0.0028, -0.5, 0.5)
     lastX = e.clientX
     lastY = e.clientY
   })
   window.addEventListener('pointerup', () => { dragging = false })
 
-  // --- HUD References ---
+  // --- HUD Element References ---
+  const elStVerb = document.getElementById('drvStVerb')!
   const elNextName = document.getElementById('drvNextName')!
   const elNextCode = document.getElementById('drvNextCode')!
   const elDist = document.getElementById('drvDist')!
-  const elGrade = document.getElementById('drvGrade')!
-  const elProgress = document.getElementById('drvProgressFill')!
+  const elArcFill = document.getElementById('drvArcFill')!
   const elSpeed = document.getElementById('drvSpeed')!
   const elLimit = document.getElementById('drvLimit')!
   const elNotch = document.getElementById('drvNotch')!
+  const elNotchSub = document.getElementById('drvNotchSub')!
   const elTarget = document.getElementById('drvTarget')!
   const elBraking = document.getElementById('drvBraking')!
-  const elPrompt = document.getElementById('drvPrompt')!
+  const elPromptText = document.getElementById('drvPromptText')!
+  const elPromptKey = document.getElementById('drvPromptKey')!
   const elClock = document.getElementById('drvClock')!
+  const elStatusDot = document.getElementById('drvStatusDot')!
+  const elStatusText = document.getElementById('drvStatusText')!
+  const elCarPill = document.getElementById('drvCarPill')!
+  const elCarLabel = document.getElementById('drvCarLabel')!
+  const elSitBtn = document.getElementById('drvSitBtn')!
+  const elModeTitle = document.getElementById('drvModeTitle')!
   const elDoorsBtn = document.getElementById('drvDoorsBtn') as HTMLButtonElement
   const elAutoBtn = document.getElementById('drvAutoBtn') as HTMLButtonElement
   const elAssistBtn = document.getElementById('drvAssistBtn') as HTMLButtonElement
   const elSimSpeedBtn = document.getElementById('drvSimSpeedBtn') as HTMLButtonElement
+  const elPauseBtn = document.getElementById('drvPauseBtn') as HTMLButtonElement
   const elTimeBtn = document.getElementById('drvTimeBtn') as HTMLButtonElement
   const elMuteBtn = document.getElementById('drvMuteBtn') as HTMLButtonElement
+  const elHideBtn = document.getElementById('drvHideBtn') as HTMLButtonElement
+  const elRouteModal = document.getElementById('drvRouteModal')!
+  const elElevSvg = document.getElementById('drvElevSvg')!
+  const elStopList = document.getElementById('drvStopList')!
+  const elModalGrade = document.getElementById('drvModalGrade')!
+  const elTraveled = document.getElementById('drvTraveled')!
+
+  function renderRouteModal() {
+    const grade = trackGradePermille(s)
+    elModalGrade.textContent = `Est. grade ${grade >= 0 ? '+' : ''}${grade.toFixed(1)}‰`
+    elTraveled.textContent = s >= 1000 ? `${(s / 1000).toFixed(2)} km traveled` : `${Math.round(s)} m traveled`
+
+    // Elevation SVG curve
+    const pts: string[] = []
+    const samples = 48
+    for (let i = 0; i <= samples; i++) {
+      const ms = (i / samples) * ROUTE_TOTAL_M
+      const x = 10 + (i / samples) * 330
+      const y = 64 - (trackElevation(ms) / 8.5) * 48
+      pts.push(`${x.toFixed(1)},${y.toFixed(1)}`)
+    }
+    const curX = 10 + (Math.min(s, ROUTE_TOTAL_M) / ROUTE_TOTAL_M) * 330
+    const curY = 64 - (trackElevation(s) / 8.5) * 48
+    const dots = ROUTE_STATIONS.map(st => {
+      const sx = 10 + (st.km / ROUTE_TOTAL_M) * 330
+      const sy = 64 - (trackElevation(st.km) / 8.5) * 48
+      return `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="2.8" fill="#f8fafc"/>`
+    }).join('')
+
+    elElevSvg.innerHTML = `
+      <defs>
+        <linearGradient id="elevFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#f5a623" stop-opacity="0.32"/>
+          <stop offset="100%" stop-color="#f5a623" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+      <polygon points="10,74 ${pts.join(' ')} 340,74" fill="url(#elevFill)"/>
+      <polyline points="${pts.join(' ')}" fill="none" stroke="#f5a623" stroke-width="2.2"/>
+      ${dots}
+      <circle cx="${curX.toFixed(1)}" cy="${curY.toFixed(1)}" r="5" fill="#11161f" stroke="#f5a623" stroke-width="2.5"/>
+    `
+
+    // Station spine list
+    elStopList.innerHTML = ROUTE_STATIONS.map((st, idx) => {
+      const passed = idx < nextIdx && !(idx === nextIdx - 1 && doorsOpen && Math.abs(s - st.km) < 10)
+      const isNext = idx === nextIdx
+      const cls = isNext ? 'current' : passed ? 'passed' : ''
+      const rem = st.km - s
+      const distTxt = passed
+        ? 'Departed'
+        : isNext
+        ? rem <= 10
+          ? 'Arriving'
+          : `Next · ${rem >= 1000 ? (rem / 1000).toFixed(1) + ' km' : Math.round(rem) + ' m'}`
+        : `${(rem / 1000).toFixed(1)} km`
+      return `<div class="drv-stop-row ${cls}">
+        <span class="drv-stop-node"></span>
+        <span class="drv-stop-code">${st.code}</span>
+        <span class="drv-stop-name">${st.ja} ${st.en}</span>
+        <span class="drv-stop-dist">${distTxt}</span>
+      </div>`
+    }).join('')
+  }
+
+  function toggleRouteModal(force?: boolean) {
+    const show = force ?? elRouteModal.hidden
+    elRouteModal.hidden = !show
+    if (show) renderRouteModal()
+  }
 
   function setDriveTime(mode: DriveTime) {
     driveTime = mode
@@ -733,8 +693,12 @@ export async function startDriveMode() {
 
   function setView(next: CameraView) {
     view = next
-    cabGroup.visible = view === 'cab'
-    exteriorGroup.visible = view === 'chase'
+    targetLookYaw = 0
+    targetLookPitch = 0
+    cabRig.group.visible = view === 'cab'
+    interiorGroup.visible = view === 'interior' || view === 'window'
+    exteriorGroup.visible = view === 'exterior'
+    elCarPill.classList.toggle('show', view === 'interior' || view === 'window')
     document.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.cam === view))
     })
@@ -767,17 +731,22 @@ export async function startDriveMode() {
   }
 
   // Controls binding
+  document.getElementById('drvRouteBtn')!.onclick = () => toggleRouteModal()
+  document.getElementById('drvModalClose')!.onclick = () => toggleRouteModal(false)
+  document.getElementById('drvModalBack')!.onclick = () => toggleRouteModal(false)
+  elRouteModal.onclick = e => { if (e.target === elRouteModal) toggleRouteModal(false) }
+
   document.getElementById('drvPowerBtn')!.onclick = () => setNotch(notch + 1)
   document.getElementById('drvBrakeBtn')!.onclick = () => setNotch(notch - 1)
   document.getElementById('drvCoastBtn')!.onclick = () => setNotch(0)
   document.getElementById('drvEbBtn')!.onclick = () => setNotch(-8)
-  document.getElementById('drvHornBtn')!.onclick = () => { audio.start(); audio.playHorn() }
   elDoorsBtn.onclick = toggleDoors
   elAutoBtn.onclick = () => {
     audio.start()
     autoRide = !autoRide
     elAutoBtn.setAttribute('aria-pressed', String(autoRide))
-    elAutoBtn.textContent = autoRide ? 'Auto-Ride: ON' : 'Manual Drive'
+    elModeTitle.textContent = autoRide ? 'Riding' : 'Driving'
+    elAutoBtn.textContent = autoRide ? 'Drive →' : 'Ride →'
   }
   elAssistBtn.onclick = () => {
     brakeAssist = !brakeAssist
@@ -787,6 +756,10 @@ export async function startDriveMode() {
     simSpeed = simSpeed === 1 ? 2 : simSpeed === 2 ? 4 : 1
     elSimSpeedBtn.textContent = `${simSpeed}×`
   }
+  elPauseBtn.onclick = () => {
+    paused = !paused
+    elPauseBtn.setAttribute('aria-pressed', String(paused))
+  }
   elTimeBtn.onclick = () => {
     setDriveTime(driveTime === 'day' ? 'sunset' : driveTime === 'sunset' ? 'night' : 'day')
   }
@@ -794,7 +767,22 @@ export async function startDriveMode() {
     audio.start()
     const muted = audio.toggleMute()
     elMuteBtn.setAttribute('aria-pressed', String(muted))
-    elMuteBtn.textContent = muted ? 'Muted' : 'Sound'
+  }
+  elHideBtn.onclick = () => {
+    const hidden = hud.classList.toggle('hud-hidden')
+    elHideBtn.setAttribute('aria-pressed', String(hidden))
+  }
+  document.getElementById('drvCarPrev')!.onclick = () => {
+    interiorCar = interiorCar > 1 ? interiorCar - 1 : 6
+    elCarLabel.textContent = `Car ${interiorCar}`
+  }
+  document.getElementById('drvCarNext')!.onclick = () => {
+    interiorCar = interiorCar < 6 ? interiorCar + 1 : 1
+    elCarLabel.textContent = `Car ${interiorCar}`
+  }
+  elSitBtn.onclick = () => {
+    sitting = !sitting
+    elSitBtn.textContent = sitting ? 'Stand' : 'Sit'
   }
   document.getElementById('drvMenuBtn')!.onclick = () => {
     const url = new URL(location.href)
@@ -814,16 +802,25 @@ export async function startDriveMode() {
     else if (e.code === 'KeyB') { e.preventDefault(); autoRide = false; setNotch(-8) }
     else if (e.code === 'Space') { e.preventDefault(); toggleDoors() }
     else if (e.code === 'KeyC') { elAutoBtn.click() }
-    else if (e.code === 'KeyH') { audio.start(); audio.playHorn() }
+    else if (e.code === 'KeyL') { toggleRouteModal() }
+    else if (e.code === 'KeyH') { elHideBtn.click() }
     else if (e.code === 'KeyT') { elTimeBtn.click() }
     else if (e.code === 'KeyM') { elMuteBtn.click() }
-    else if (e.code === 'KeyP') { paused = !paused }
+    else if (e.code === 'KeyP') { elPauseBtn.click() }
     else if (e.code === 'KeyR') { targetLookYaw = 0; targetLookPitch = 0 }
-    else if (e.code === 'KeyV') { setView(view === 'cab' ? 'front' : view === 'front' ? 'chase' : 'cab') }
-    else if (e.code === 'Digit1') { setView('cab') }
-    else if (e.code === 'Digit2') { setView('front') }
-    else if (e.code === 'Digit3') { setView('chase') }
-    else if (e.code === 'KeyG' || e.code === 'Escape') { document.getElementById('drvMenuBtn')!.click() }
+    else if (e.code === 'KeyV') {
+      const idx = CAMERA_ORDER.indexOf(view)
+      setView(CAMERA_ORDER[(idx + 1) % CAMERA_ORDER.length])
+    }
+    else if (e.code === 'Digit1') setView('cab')
+    else if (e.code === 'Digit2') setView('interior')
+    else if (e.code === 'Digit3') setView('window')
+    else if (e.code === 'Digit4') setView('exterior')
+    else if (e.code === 'Digit5') setView('front')
+    else if (e.code === 'KeyG' || e.code === 'Escape') {
+      if (!elRouteModal.hidden) toggleRouteModal(false)
+      else document.getElementById('drvMenuBtn')!.click()
+    }
   })
 
   window.addEventListener('resize', () => {
@@ -835,9 +832,7 @@ export async function startDriveMode() {
   const dummy = new T.Object3D()
   function updateScenery(trainS: number) {
     const baseSlab = Math.floor((trainS - 80) / SLAB_LEN) * SLAB_LEN
-    let railIdx = 0
-    let wireIdx = 0
-    let wallIdx = 0
+    let railIdx = 0, wireIdx = 0, wallIdx = 0
 
     for (let i = 0; i < SLAB_COUNT; i++) {
       const si = baseSlab + i * SLAB_LEN
@@ -852,14 +847,11 @@ export async function startDriveMode() {
       dummy.updateMatrix()
       slabMesh.setMatrixAt(i, dummy.matrix)
 
-      // Hide viaduct walls at station platforms and Tama bridge
       const nearStation = ROUTE_STATIONS.some(st => si > st.km - 30 && si < st.km + st.platformLen + 10)
       const onBridge = si > TAMA_BRIDGE_START - 12 && si < TAMA_BRIDGE_END + 12
       for (const wx of [-7.1, 2.9]) {
-        const hideRight = wx > 0 && nearStation
-        if (hideRight || onBridge) {
-          dummy.scale.set(0, 0, 0)
-        } else {
+        if ((wx > 0 && nearStation) || onBridge) dummy.scale.set(0, 0, 0)
+        else {
           dummy.position.set(cx + wx * cosY, cy + 0.32, -si - wx * sinY)
           dummy.rotation.set(0, yaw, 0)
           dummy.scale.set(1, 1, 1)
@@ -868,7 +860,6 @@ export async function startDriveMode() {
         wallMesh.setMatrixAt(wallIdx++, dummy.matrix)
       }
 
-      // 4 specular steel rails
       for (const rx of [-0.54, 0.54, -4.74, -3.66]) {
         dummy.position.set(cx + rx * cosY, cy + 0.08, -si - rx * sinY)
         dummy.rotation.set(0, yaw, 0)
@@ -877,7 +868,6 @@ export async function startDriveMode() {
         railMesh.setMatrixAt(railIdx++, dummy.matrix)
       }
 
-      // 4 overhead catenary wires (contact @ 5.05m & messenger @ 5.85m for both tracks)
       for (const [wx, wy] of [[0, 5.05], [0, 5.85], [-4.2, 5.05], [-4.2, 5.85]] as const) {
         dummy.position.set(cx + wx * cosY, cy + wy, -si - wx * sinY)
         dummy.rotation.set(0, yaw, 0)
@@ -891,7 +881,6 @@ export async function startDriveMode() {
     railMesh.instanceMatrix.needsUpdate = true
     wireMesh.instanceMatrix.needsUpdate = true
 
-    // Sleepers
     const baseSlp = Math.floor((trainS - 40) / 1.4) * 1.4
     let slpIdx = 0
     for (let i = 0; i < SLEEPER_COUNT; i++) {
@@ -910,7 +899,6 @@ export async function startDriveMode() {
     }
     sleeperMesh.instanceMatrix.needsUpdate = true
 
-    // Catenary Portals every 30m
     const basePort = Math.floor((trainS - 50) / 30) * 30
     for (let i = 0; i < PORTAL_COUNT; i++) {
       const si = basePort + i * 30
@@ -935,14 +923,12 @@ export async function startDriveMode() {
     portalPostMesh.instanceMatrix.needsUpdate = true
     portalBeamMesh.instanceMatrix.needsUpdate = true
 
-    // Textured Tokyo / Kawasaki Cityscape Buildings + Rooftop Aviation Beacons
     const baseBldg = Math.floor((trainS - 60) / 14)
     for (let i = 0; i < BLDG_COUNT; i++) {
       const slot = baseBldg + Math.floor(i / 2)
       const side = i % 2 === 0 ? -1 : 1
       const si = slot * 14
-      const inRiver = si > TAMA_BRIDGE_START - 24 && si < TAMA_BRIDGE_END + 24
-      if (inRiver) {
+      if (si > TAMA_BRIDGE_START - 24 && si < TAMA_BRIDGE_END + 24) {
         dummy.scale.set(0, 0, 0)
         dummy.updateMatrix()
         bldgMesh.setMatrixAt(i, dummy.matrix)
@@ -964,13 +950,10 @@ export async function startDriveMode() {
       dummy.updateMatrix()
       bldgMesh.setMatrixAt(i, dummy.matrix)
 
-      // Red aviation warning beacon on tall towers
       if (bh > 38) {
         dummy.position.set(cx + distOut, bh - 3.6, -si)
         dummy.scale.set(1, 1, 1)
-      } else {
-        dummy.scale.set(0, 0, 0)
-      }
+      } else dummy.scale.set(0, 0, 0)
       dummy.updateMatrix()
       beaconMesh.setMatrixAt(i, dummy.matrix)
     }
@@ -988,13 +971,13 @@ export async function startDriveMode() {
     const dt = paused ? 0 : rawDt * simSpeed
 
     const targetSt = ROUTE_STATIONS[Math.min(nextIdx, ROUTE_STATIONS.length - 1)]
+    const prevSt = ROUTE_STATIONS[Math.max(0, nextIdx - 1)]
     const distToStop = targetSt.km - s
     const limitKmh = speedLimitAt(s, targetSt.km)
     const speedKmh = v * 3.6
     const grade = trackGradePermille(s)
     const stopCurveKmh = distToStop <= 1 ? 0 : Math.min(limitKmh, Math.sqrt(Math.max(0, distToStop) * 1.35) * 3.6)
 
-    // Auto-Ride
     if (autoRide && !routeComplete && dt > 0) {
       if (doorsOpen) {
         dwellTimer += dt
@@ -1013,17 +996,13 @@ export async function startDriveMode() {
         notch = over > 14 ? -6 : over > 7 ? -4 : -2
       } else if (speedKmh < stopCurveKmh - 4 && distToStop > 18) {
         notch = stopCurveKmh - speedKmh > 18 ? 4 : 2
-      } else {
-        notch = 0
-      }
+      } else notch = 0
     }
 
-    // Physics
     if (dt > 0) {
       let accel = 0
-      if (doorsOpen) {
-        accel = v > 0 ? -1.8 : 0
-      } else if (notch > 0) {
+      if (doorsOpen) accel = v > 0 ? -1.8 : 0
+      else if (notch > 0) {
         const powerTable = [0, 0.34, 0.56, 0.78, 0.96]
         accel = powerTable[notch] * Math.max(0.25, 1 - (speedKmh / 135) * 0.7)
       } else if (notch < 0) {
@@ -1050,91 +1029,120 @@ export async function startDriveMode() {
     playerTrain.position.set(cx, cy, -s)
     playerTrain.rotation.y = yaw
 
-    // Animate MasCon handle & subtle parked wiper
-    leverPivot.rotation.x = T.MathUtils.lerp(leverPivot.rotation.x, -notch * 0.09, 0.22)
-    wiperPivot.rotation.z = -0.35 + Math.sin(now * 0.0018) * (v > 2 ? 0.02 : 0)
+    cabRig.leverPivot.rotation.x = T.MathUtils.lerp(cabRig.leverPivot.rotation.x, -notch * 0.09, 0.22)
+    cabRig.wiperPivot.rotation.z = -0.52 + Math.sin(now * 0.0018) * (v > 2 ? 0.015 : 0)
 
-    // Move sky dome, ground, and headlight with train
     skyDome.position.set(cx, cy, -s)
     ground.position.set(cx, -4.2, -s)
     headlight.position.set(cx - 12 * sinY, cy + 2.6, -s - 12 * cosY)
 
-    // Oncoming train
     const ocx = trackCenterX(oncomingS)
     const ocy = trackElevation(oncomingS)
     const oyaw = Math.atan(trackSlopeX(oncomingS))
     oncoming.position.set(ocx - 4.2 * Math.cos(oyaw), ocy, -oncomingS + 4.2 * Math.sin(oyaw))
     oncoming.rotation.y = oyaw
 
-    // Smooth mouse-look damping
     lookYaw = T.MathUtils.lerp(lookYaw, targetLookYaw, 0.16)
     lookPitch = T.MathUtils.lerp(lookPitch, targetLookPitch, 0.16)
 
-    const sway = Math.sin(s * 0.28) * Math.min(0.016, v * 0.0007)
+    // Helper: local train offset (lx, ly, lz) -> world space
+    const placeLocal = (lx: number, ly: number, lz: number) => {
+      camera.position.set(cx + lx * cosY + lz * sinY, cy + ly, -s - lx * sinY + lz * cosY)
+    }
+
+    const sway = Math.sin(s * 0.28) * Math.min(0.015, v * 0.0006)
     if (view === 'cab') {
-      camera.position.set(cx + (-0.45 + sway) * cosY + 1.68 * sinY, cy + 2.48, -s - (-0.45 + sway) * sinY + 1.68 * cosY)
-      camera.rotation.set(-0.145 + lookPitch, yaw + lookYaw, 0, 'YXZ')
-    } else if (view === 'front') {
-      camera.position.set(cx + sway * cosY - 0.15 * sinY, cy + 2.38, -s - sway * sinY - 0.15 * cosY)
-      camera.rotation.set(-0.03 + lookPitch, yaw + lookYaw, 0, 'YXZ')
+      // Exact tokyo-subway-sim cab framing: left radio wall + multi-pane windshield + BOTH recessed LCDs + MasCon + clipboard
+      placeLocal(-0.24 + sway, 2.52, 1.84)
+      camera.rotation.set(-0.18 + lookPitch, yaw + lookYaw, 0, 'YXZ')
+    } else if (view === 'interior') {
+      // Passenger car interior (standing in aisle or sitting on left bench)
+      const lx = sitting ? -0.92 : sway
+      const ly = sitting ? 1.98 : 2.38
+      const lz = sitting ? 12.2 : 14.8
+      placeLocal(lx, ly, lz)
+      camera.rotation.set(-0.04 + lookPitch, yaw + (sitting ? -0.45 : 0) + lookYaw, 0, 'YXZ')
+    } else if (view === 'window') {
+      // Seated window view looking diagonally out at platforms & skyline
+      placeLocal(-0.55, 2.15, 11.8)
+      camera.rotation.set(-0.03 + lookPitch, yaw - 1.15 + lookYaw, 0, 'YXZ')
+    } else if (view === 'exterior') {
+      // Exact tokyo-subway-sim 3/4 Front-Left Track-Level Hero Shot!
+      placeLocal(-5.2, 2.45, -13.2)
+      camera.lookAt(cx + 0.6 * cosY + 14 * sinY, cy + 2.0, -s - 0.6 * sinY + 14 * cosY)
     } else {
-      // Classic chase camera behind & slightly left of lead car showing the full 6-car E233!
-      camera.position.set(cx + (-8.8) * cosY + 24 * sinY, cy + 7.2, -s - (-8.8) * sinY + 24 * cosY)
-      camera.lookAt(cx - 22 * sinY, cy + 2.0, -s - 22 * cosY)
+      // 5 Front: clean unobstructed railfan view
+      placeLocal(sway, 2.38, -0.25)
+      camera.rotation.set(-0.03 + lookPitch, yaw + lookYaw, 0, 'YXZ')
     }
 
     updateScenery(s)
     audio.update(speedKmh, notch, s)
 
-    // Update live in-cab dual LCDs at ~15 Hz (super crisp & zero overhead!)
     if (now - lastLcdUpdate > 66) {
       lastLcdUpdate = now
       displays.update({ speedKmh, limitKmh, notch, doorsOpen, nextStation: targetSt, distToStop, autoRide })
+      if (!elRouteModal.hidden) renderRouteModal()
     }
 
-    // Update HUD telemetry
-    elNextCode.textContent = targetSt.code
-    elNextCode.style.borderColor = targetSt.accentHex
-    elNextName.textContent = `${targetSt.ja} ${targetSt.en}`
-    elDist.textContent = distToStop >= 1000 ? `${(distToStop / 1000).toFixed(2)} km` : `${Math.round(distToStop)} m`
-    elGrade.textContent = `${grade >= 0 ? '+' : ''}${grade.toFixed(1)}‰`
-    elProgress.style.width = `${Math.min(100, (s / ROUTE_TOTAL_M) * 100).toFixed(1)}%`
+    // Update exact tokyo-subway-sim HUD
+    const atStation = doorsOpen && Math.abs(s - prevSt.km) < 12
+    elStVerb.textContent = atStation ? 'At' : 'Next'
+    elNextName.textContent = atStation ? prevSt.en : targetSt.en
+    elNextCode.textContent = atStation ? prevSt.code : targetSt.code
+    elDist.textContent = atStation
+      ? `Next · ${targetSt.en}`
+      : distToStop >= 1000
+      ? `${(distToStop / 1000).toFixed(2)} km`
+      : `${Math.round(distToStop)} m`
+
+    // Animated SVG 240° speedometer arc (total arc length = 216)
+    const arcFrac = Math.min(1, speedKmh / 120)
+    elArcFill.setAttribute('stroke-dashoffset', String((216 * (1 - arcFrac)).toFixed(1)))
+    elArcFill.setAttribute('stroke', speedKmh > limitKmh + 2 ? '#ef4444' : '#f5a623')
 
     elSpeed.textContent = String(Math.round(speedKmh))
     elSpeed.classList.toggle('over', speedKmh > limitKmh + 2)
     elLimit.textContent = String(limitKmh)
     elNotch.textContent = notch === -8 ? 'EB' : notch < 0 ? `B${-notch}` : notch === 0 ? 'N' : `P${notch}`
-    elNotch.dataset.state = notch < 0 ? 'brake' : notch > 0 ? 'power' : 'coast'
+    elNotch.dataset.state = notch === -8 ? 'eb' : notch < 0 ? 'brake' : notch > 0 ? 'power' : 'coast'
+    elNotchSub.textContent = notch === -8 ? 'Emerg.' : notch < 0 ? 'Brake' : notch > 0 ? 'Power' : 'Coast'
     elTarget.textContent = `${Math.round(stopCurveKmh)} km/h`
     const estBrakeM = v > 0.2 ? (v * v) / (2 * 0.92) : 0
     elBraking.textContent = `${Math.round(estBrakeM)} m`
 
+    elStatusDot.className = doorsOpen ? 'drv-dot' : 'drv-dot amber'
+    elStatusText.textContent = doorsOpen ? 'Doors open · right' : autoRide ? 'Auto-Ride' : 'Manual'
+
     elDoorsBtn.disabled = v > 0.25
-    elDoorsBtn.textContent = doorsOpen ? 'Close Doors [Space]' : v > 0.25 ? 'Doors Locked' : 'Open Doors [Space]'
+    elDoorsBtn.textContent = doorsOpen ? 'Close doors' : v > 0.25 ? 'Doors locked' : 'Open doors'
     elDoorsBtn.setAttribute('aria-pressed', String(doorsOpen))
 
+    // Prompt pill
     if (routeComplete) {
-      elPrompt.textContent = `Arrived at Tōkyō! ${stopGradeText} · Press G for Menu`
+      elPromptText.textContent = `Arrived at Tōkyō! ${stopGradeText}`
+      elPromptKey.textContent = 'G'
     } else if (stopGradeText) {
-      elPrompt.textContent = `${stopGradeText} · Close doors [Space] to depart`
+      elPromptText.textContent = `${stopGradeText} · Close doors`
+      elPromptKey.textContent = 'Space'
     } else if (doorsOpen) {
-      elPrompt.textContent = `Doors open (Right) · Press [Space] to close doors & depart`
+      elPromptText.textContent = 'Close the doors to depart'
+      elPromptKey.textContent = 'Space'
     } else if (v < 0.2 && Math.abs(distToStop) <= 6) {
-      elPrompt.textContent = `Stopped at ${targetSt.ja} (${distToStop >= 0 ? '-' : '+'}${Math.abs(distToStop).toFixed(2)} m) · Press [Space] to open doors`
-    } else if (distToStop < -6) {
-      elPrompt.textContent = `Overshot ${targetSt.ja} by ${Math.abs(distToStop).toFixed(1)} m · Continue to next station or brake`
+      elPromptText.textContent = `Stopped (${distToStop >= 0 ? '-' : '+'}${Math.abs(distToStop).toFixed(2)} m) · Open doors`
+      elPromptKey.textContent = 'Space'
     } else if (distToStop < 180) {
-      elPrompt.textContent = `Approaching ${targetSt.ja} ${targetSt.en} · Align with 停 STOP (${Math.round(distToStop)} m)`
+      elPromptText.textContent = `Approaching ${targetSt.en} · Stop at 停 STOP (${Math.round(distToStop)} m)`
+      elPromptKey.textContent = 'S'
     } else {
-      elPrompt.textContent = autoRide
-        ? `Auto-Ride active · Next stop: ${targetSt.ja} ${targetSt.en}`
-        : `Drag mouse to look · W/S Power & Brake · H Horn · 1-3 Camera`
+      elPromptText.textContent = autoRide ? `Riding to ${targetSt.en} · Press L for elevation` : 'Drag to look · Press L for elevation'
+      elPromptKey.textContent = 'L'
     }
 
     if (now - lastClockUpdate > 500) {
       lastClockUpdate = now
       const jst = new Date(Date.now() + 9 * 3600 * 1000)
-      elClock.textContent = `${jst.toISOString().slice(11, 19)} JST`
+      elClock.textContent = jst.toISOString().slice(11, 19)
     }
 
     renderer.render(scene, camera)

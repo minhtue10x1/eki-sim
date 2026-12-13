@@ -409,7 +409,107 @@ export function createClipboardTexture() {
   })
 }
 
-// --- LIVE IN-CAB DUAL LCD DISPLAYS (E233 TIMS & Speedometer, inspired by tokyo-subway-sim) ---
+export function createCabMetalTexture() {
+  return makeTex(256, 256, c => {
+    c.fillStyle = '#8b8a82'
+    c.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 4000; i++) {
+      const v = 115 + Math.floor(Math.random() * 44)
+      c.fillStyle = `rgba(${v},${v},${v - 5},0.35)`
+      c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2)
+    }
+  })
+}
+
+export function createRadioPanelTexture() {
+  return makeTex(256, 256, c => {
+    c.fillStyle = '#25292e'
+    c.fillRect(0, 0, 256, 256)
+    const labels = ['Man', 'PA', 'Dest', 'Info']
+    labels.forEach((lbl, i) => {
+      const x = 16 + i * 58
+      c.fillStyle = '#d4d6d2'
+      c.fillRect(x, 22, 48, 22)
+      c.fillStyle = '#181c20'
+      c.font = 'bold 13px Arial'
+      c.textAlign = 'center'
+      c.fillText(lbl, x + 24, 38)
+      // Toggle switch
+      c.fillStyle = '#121518'
+      c.beginPath()
+      c.arc(x + 24, 72, 12, 0, Math.PI * 2)
+      c.fill()
+      c.fillStyle = '#9aa4ac'
+      c.beginPath()
+      c.arc(x + 24, 72, 6, 0, Math.PI * 2)
+      c.fill()
+    })
+    // Recessed cyan radio screen
+    c.fillStyle = '#0c1c24'
+    c.fillRect(20, 122, 216, 54)
+    c.fillStyle = '#38d9f5'
+    c.font = 'bold 18px Consolas, monospace'
+    c.textAlign = 'left'
+    c.fillText('CH-04  JR-EAST', 32, 148)
+    c.fillStyle = '#8ce9f9'
+    c.font = '13px Consolas, monospace'
+    c.fillText('RX OK · DIGITAL RADIO', 32, 168)
+    // Keypad dots
+    for (let r = 0; r < 3; r++) {
+      for (let col = 0; col < 5; col++) {
+        c.fillStyle = '#3b424a'
+        c.fillRect(24 + col * 42, 190 + r * 18, 30, 12)
+      }
+    }
+  })
+}
+
+export function createMoquetteTexture() {
+  return makeTex(
+    256,
+    256,
+    c => {
+      c.fillStyle = '#cf8f28'
+      c.fillRect(0, 0, 256, 256)
+      for (let i = 0; i < 6000; i++) {
+        const pick = Math.random()
+        c.fillStyle = pick > 0.65 ? '#e0a63b' : pick > 0.3 ? '#b87a1e' : '#9c6618'
+        c.fillRect(Math.random() * 256, Math.random() * 256, 3, 2)
+      }
+      // Subtle woven seat dividers
+      c.fillStyle = 'rgba(70,40,10,0.22)'
+      for (let x = 0; x < 256; x += 64) c.fillRect(x, 0, 3, 256)
+    },
+    { repeatX: 4, repeatY: 1 }
+  )
+}
+
+export function createLinoleumTexture() {
+  return makeTex(
+    256,
+    256,
+    c => {
+      c.fillStyle = '#d6cfc0'
+      c.fillRect(0, 0, 256, 256)
+      for (let i = 0; i < 3000; i++) {
+        const v = 198 + Math.floor(Math.random() * 26)
+        c.fillStyle = `rgba(${v},${v - 5},${v - 14},0.35)`
+        c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2)
+      }
+      // Center seam lines & hatch outline
+      c.strokeStyle = 'rgba(95,90,82,0.32)'
+      c.lineWidth = 2
+      c.beginPath()
+      c.moveTo(128, 0)
+      c.lineTo(128, 256)
+      c.stroke()
+      c.strokeRect(84, 56, 88, 144)
+    },
+    { repeatX: 1, repeatY: 6 }
+  )
+}
+
+// --- LIVE IN-CAB DUAL LCD DISPLAYS (exact tokyo-subway-sim glass cockpit) ---
 export class CabDisplays {
   readonly leftTex: T.CanvasTexture
   readonly rightTex: T.CanvasTexture
@@ -553,23 +653,23 @@ export class CabDisplays {
     c.textAlign = 'right'
     c.fillText(autoRide ? 'AUTO' : 'MANUAL', 492, 30)
 
-    // Next station box
+    // Next station box (extra top margin so hood lip never clips it)
     c.fillStyle = '#111d28'
-    c.fillRect(18, 62, 476, 110)
+    c.fillRect(18, 70, 476, 108)
     c.fillStyle = st.accentHex
-    c.fillRect(18, 62, 10, 110)
+    c.fillRect(18, 70, 10, 108)
     c.fillStyle = '#9bb0be'
-    c.font = 'bold 16px Arial'
+    c.font = 'bold 15px Arial'
     c.textAlign = 'left'
-    c.fillText('NEXT STATION', 42, 86)
+    c.fillText('NEXT STATION', 40, 96)
     c.fillStyle = '#ffffff'
-    c.font = 'bold 34px "Yu Gothic", sans-serif'
-    c.fillText(`${st.code}  ${st.ja} ${st.en}`, 42, 130)
+    c.font = 'bold 28px "Yu Gothic", sans-serif'
+    c.fillText(`${st.code} ${st.ja} ${st.en}`, 40, 140)
     c.fillStyle = '#7dffb3'
-    c.font = 'bold 28px Consolas, monospace'
+    c.font = 'bold 24px Consolas, monospace'
     c.textAlign = 'right'
     const distTxt = distToStop >= 1000 ? `${(distToStop / 1000).toFixed(2)} km` : `${Math.round(distToStop)} m`
-    c.fillText(distTxt, 476, 130)
+    c.fillText(distTxt, 480, 140)
 
     // Doors status banner
     c.fillStyle = doorsOpen ? '#8c3b14' : '#114d32'
