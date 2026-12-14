@@ -44,20 +44,27 @@ export function buildTokyoCab(displays: CabDisplays): CabRig {
   const gripMat = new T.MeshStandardMaterial({ color: 0x101317, roughness: 0.72, metalness: 0.12 })
   const roofMat = new T.MeshStandardMaterial({ color: 0x262b32, roughness: 0.75 })
 
-  // 1. Left Side Cabinet & Radio Console (left ~0-24% of screen)
+  // 1. Left Side Cabinet & Radio Console (flush-mounted frame, zero clipping!)
   const leftCabinet = new T.Mesh(new T.BoxGeometry(0.46, 1.85, 1.35), metalWallMat)
   leftCabinet.position.set(-1.38, 2.02, 0.95)
   g.add(leftCabinet)
 
+  // Raised dark bezel housing mounted cleanly on the cabinet inner face (x = -1.15)
+  const radioHousing = new T.Mesh(new T.BoxGeometry(0.036, 0.50, 0.46), bezelMat)
+  radioHousing.position.set(-1.132, 2.22, 0.98)
+  g.add(radioHousing)
+
   const radioFace = new T.Mesh(new T.PlaneGeometry(0.42, 0.46), radioPanelMat)
-  radioFace.position.set(-1.14, 2.18, 0.96)
-  radioFace.rotation.y = Math.PI / 2 - 0.18
+  radioFace.position.set(-1.112, 2.22, 0.98)
+  radioFace.rotation.y = Math.PI / 2
   g.add(radioFace)
 
-  // Matte-black train radio handset resting on cradle
-  const handset = new T.Mesh(new T.BoxGeometry(0.06, 0.19, 0.05), gripMat)
-  handset.position.set(-1.12, 1.92, 1.12)
-  handset.rotation.set(0.15, 0.2, 0.1)
+  // Matte-black train radio handset resting cleanly on a mounted wall cradle
+  const cradle = new T.Mesh(new T.BoxGeometry(0.04, 0.14, 0.08), bezelMat)
+  cradle.position.set(-1.13, 2.16, 1.29)
+  g.add(cradle)
+  const handset = new T.Mesh(new T.BoxGeometry(0.045, 0.21, 0.055), gripMat)
+  handset.position.set(-1.105, 2.18, 1.29)
   g.add(handset)
 
   // Brushed aluminum slim side window frame behind left cabinet
