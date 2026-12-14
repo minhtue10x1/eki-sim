@@ -8,7 +8,13 @@ import {
   trackPoint,
   type RouteStation,
 } from './driveRoute'
-import { createBuildingFacadeTextures, createStationSignMat, createStopMarkerMat } from './driveTextures'
+import {
+  createBuildingFacadeTextures,
+  createLedBoardMat,
+  createShopSignTexture,
+  createStationSignMat,
+  createStopMarkerMat,
+} from './driveTextures'
 import { surface } from './surface'
 
 // Smooth continuous extruded ribbon along the 3D rail spline [sStart..sEnd].
@@ -275,6 +281,27 @@ function buildPhotorealStation(
     g.add(sMesh)
   }
 
+  // Illuminated LED departure boards & beverage vending machines on platform
+  const ledMat = createLedBoardMat(st)
+  const ledGeo = new T.BoxGeometry(2.3, 0.66, 0.16)
+  for (const lz of [28, 68]) {
+    if (lz > len - 18) continue
+    const led = new T.Mesh(ledGeo, ledMat)
+    led.position.set(3.25, 3.82, lz)
+    g.add(led)
+  }
+  const vendBody = new T.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.35, metalness: 0.3 })
+  const vendGlow = new T.MeshBasicMaterial({ color: 0xf4f9ff })
+  for (const vz of [20, 62]) {
+    if (vz > len - 20) continue
+    const vm = new T.Mesh(new T.BoxGeometry(0.76, 1.85, 1.15), vendBody)
+    vm.position.set(5.5, 1.94, vz)
+    g.add(vm)
+    const vf = new T.Mesh(new T.BoxGeometry(0.79, 0.85, 0.96), vendGlow)
+    vf.position.set(5.5, 2.28, vz)
+    g.add(vf)
+  }
+
   const stopPost = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 2.8, 8), darkMetal)
   stopPost.position.set(1.88, 1.85, -0.4)
   g.add(stopPost)
@@ -297,7 +324,7 @@ function buildPhotorealStation(
 
 export type DriveWorldRig = {
   bldgMaterials: T.MeshStandardMaterial[]
-  update: (trainS: number) => void
+  update: (trainS: number, elapsed?: number) => void
 }
 
 export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
@@ -450,7 +477,7 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
     }
   }
 
-  // 3. Tama River Water + Detailed Steel Warren Truss Bridge (多摩川橋梁)
+  // 3. Tama River Water + Grassy Embankment Dikes (多摩川土手) + Steel Warren Truss Bridge
   const river = new T.Mesh(
     new T.PlaneGeometry(480, TAMA_BRIDGE_END - TAMA_BRIDGE_START + 80),
     new T.MeshStandardMaterial({ color: 0x205278, roughness: 0.12, metalness: 0.72 })
@@ -459,6 +486,40 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
   const bridgeMid = (TAMA_BRIDGE_START + TAMA_BRIDGE_END) * 0.5
   river.position.copy(trackPoint(bridgeMid, 0, -2.5))
   scene.add(river)
+
+  const grassMat = new T.MeshStandardMaterial({ color: 0x4b6b3c, roughness: 0.92 })
+  for (const bankS of [TAMA_BRIDGE_START - 22, TAMA_BRIDGE_END + 22]) {
+    const bts = sampleTrack(bankS)
+    const bank = new T.Mesh(new T.BoxGeometry(440, 2.6, 36), grassMat)
+    bank.position.copy(bts.pos)
+    bank.position.y = -2.4
+    bank.rotation.y = bts.yaw
+    scene.add(bank)
+  }
+
+  // Elevated Cross-Street Highway Overpasses spanning above the corridor
+  const overpassMat = new T.MeshStandardMaterial({ color: 0x8f918c, roughness: 0.82 })
+  const overpassRailMat = new T.MeshStandardMaterial({ color: 0x5c6268, roughness: 0.5, metalness: 0.5 })
+  for (const os of [660, 2940, 4120, 5280]) {
+    const ots = sampleTrack(os)
+    const ov = new T.Group()
+    ov.position.copy(ots.pos)
+    ov.rotation.y = ots.yaw
+    const deck = new T.Mesh(new T.BoxGeometry(110, 1.4, 11.5), overpassMat)
+    deck.position.set(-2, 8.6, 0)
+    ov.add(deck)
+    for (const sz of [-5.6, 5.6]) {
+      const rail = new T.Mesh(new T.BoxGeometry(110, 1.0, 0.35), overpassRailMat)
+      rail.position.set(-2, 9.7, sz)
+      ov.add(rail)
+    }
+    for (const px of [-14, 9.5]) {
+      const pier = new T.Mesh(new T.BoxGeometry(1.6, 12.2, 2.4), overpassMat)
+      pier.position.set(px, 2.4, 0)
+      ov.add(pier)
+    }
+    scene.add(ov)
+  }
 
   const trussMat = new T.MeshStandardMaterial({ color: 0x4b6578, roughness: 0.45, metalness: 0.64 })
   const spanLen = 36
@@ -544,7 +605,7 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
     portals.push(p)
   }
 
-  // 8. Realistic 3-Archetype Japanese Cityscape (NO neon yellow grids!) + Rooftop Penthouses
+  // 8. Realistic 3-Archetype Japanese Cityscape (Foreground + Midground + Distant Skyline!)
   const facadeSets = createBuildingFacadeTextures(true)
   const bldgMaterials = facadeSets.map(
     set =>
@@ -557,7 +618,7 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
         metalness: 0.16,
       })
   )
-  const BLDG_PER_TYPE = 36 // 108 varied buildings on BOTH sides of the corridor!
+  const BLDG_PER_TYPE = 44 // 132 foreground & midground buildings
   const bldgMeshes = bldgMaterials.map(mat => {
     const m = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), mat, BLDG_PER_TYPE)
     m.frustumCulled = false
@@ -574,10 +635,116 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
   rooftopMesh.frustumCulled = false
   scene.add(rooftopMesh)
 
+  // Distant High-Rise Skyline Towers (58-105m out) + Red Aviation Warning Beacons
+  const SKYLINE_COUNT = 34
+  const skylineMesh = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), bldgMaterials[2], SKYLINE_COUNT)
+  skylineMesh.frustumCulled = false
+  scene.add(skylineMesh)
+
+  const beaconMesh = new T.InstancedMesh(
+    new T.SphereGeometry(0.55, 6, 6),
+    new T.MeshBasicMaterial({ color: 0xff3b30 }),
+    SKYLINE_COUNT
+  )
+  beaconMesh.frustumCulled = false
+  scene.add(beaconMesh)
+
+  // Trackside Japanese Shop Signboards (6 glowing street sign variants)
+  const shopSignMats = [0, 1, 2, 3, 4, 5].map(i => createShopSignTexture(i))
+  const SHOP_SIGN_PER = 4
+  const shopSignMeshes = shopSignMats.map(mat => {
+    const m = new T.InstancedMesh(new T.BoxGeometry(0.18, 1.85, 5.8), mat, SHOP_SIGN_PER)
+    m.frustumCulled = false
+    scene.add(m)
+    return m
+  })
+
+  // Trackside Concrete Cable Troughs + Signal Relay Boxes
+  const RELAY_COUNT = 26
+  const relayMesh = new T.InstancedMesh(
+    new T.BoxGeometry(0.45, 0.72, 0.55),
+    new T.MeshStandardMaterial({ color: 0x9aa09a, roughness: 0.65, metalness: 0.3 }),
+    RELAY_COUNT
+  )
+  relayMesh.frustumCulled = false
+  scene.add(relayMesh)
+
+  // Lush Japanese Street Trees (zelkova/sakura trunks + green leafy crowns along both avenues!)
+  const TREE_COUNT = 64
+  const trunkMesh = new T.InstancedMesh(
+    new T.CylinderGeometry(0.14, 0.22, 3.2, 6),
+    new T.MeshStandardMaterial({ color: 0x4b3c30, roughness: 0.92 }),
+    TREE_COUNT
+  )
+  trunkMesh.frustumCulled = false
+  scene.add(trunkMesh)
+
+  const crownMesh = new T.InstancedMesh(
+    new T.DodecahedronGeometry(2.15, 1),
+    new T.MeshStandardMaterial({ color: 0x3f6336, roughness: 0.86 }),
+    TREE_COUNT
+  )
+  crownMesh.frustumCulled = false
+  scene.add(crownMesh)
+
+  // Glowing Japanese Street Lamps (街灯) lining the parallel avenues on both sides
+  const LAMP_COUNT = 36
+  const lampPoleMesh = new T.InstancedMesh(
+    new T.CylinderGeometry(0.07, 0.1, 6.4, 6),
+    new T.MeshStandardMaterial({ color: 0x4a5054, roughness: 0.55, metalness: 0.5 }),
+    LAMP_COUNT
+  )
+  lampPoleMesh.frustumCulled = false
+  scene.add(lampPoleMesh)
+
+  const lampGlowMesh = new T.InstancedMesh(
+    new T.BoxGeometry(0.65, 0.16, 0.28),
+    new T.MeshBasicMaterial({ color: 0xffe4ad }),
+    LAMP_COUNT
+  )
+  lampGlowMesh.frustumCulled = false
+  scene.add(lampGlowMesh)
+
+  // Animated City Traffic Cars gliding along the parallel avenues (bodies + glowing headlights/taillights!)
+  const CAR_COUNT = 16
+  const trafficBodyMesh = new T.InstancedMesh(
+    new T.BoxGeometry(1.78, 1.32, 4.1),
+    new T.MeshStandardMaterial({ color: 0xd0d4d8, roughness: 0.35, metalness: 0.45 }),
+    CAR_COUNT
+  )
+  trafficBodyMesh.frustumCulled = false
+  scene.add(trafficBodyMesh)
+
+  const trafficHeadMesh = new T.InstancedMesh(
+    new T.BoxGeometry(1.5, 0.2, 0.16),
+    new T.MeshBasicMaterial({ color: 0xfff4d2 }),
+    CAR_COUNT
+  )
+  trafficHeadMesh.frustumCulled = false
+  scene.add(trafficHeadMesh)
+
+  const trafficTailMesh = new T.InstancedMesh(
+    new T.BoxGeometry(1.5, 0.18, 0.16),
+    new T.MeshBasicMaterial({ color: 0xff2d20 }),
+    CAR_COUNT
+  )
+  trafficTailMesh.frustumCulled = false
+  scene.add(trafficTailMesh)
+
+  // Parallel city avenue dashed white road markings
+  const ROAD_MARK_COUNT = 60
+  const roadMarkMesh = new T.InstancedMesh(
+    new T.BoxGeometry(0.16, 0.03, 3.6),
+    new T.MeshBasicMaterial({ color: 0xe6e4dc }),
+    ROAD_MARK_COUNT
+  )
+  roadMarkMesh.frustumCulled = false
+  scene.add(roadMarkMesh)
+
   const dummy = new T.Object3D()
   const ts = sampleTrack(0)
 
-  function update(trainS: number) {
+  function update(trainS: number, elapsed = 0) {
     // Sleepers every 1.25m on both tracks
     const baseSlp = Math.floor((trainS - 45) / 1.25) * 1.25
     let slpIdx = 0
@@ -604,16 +771,164 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
       portals[i].rotation.set(0, ts.yaw, 0)
     }
 
-    // Varied Realistic Japanese Cityscape on BOTH sides (left & right, 2 rows deep!)
+    // Trackside signal relay boxes every 22m
+    const baseRelay = Math.floor((trainS - 50) / 22) * 22
+    for (let i = 0; i < RELAY_COUNT; i++) {
+      const si = baseRelay + i * 22
+      const inRiver = si > TAMA_BRIDGE_START - 20 && si < TAMA_BRIDGE_END + 20
+      if (inRiver) {
+        dummy.scale.set(0, 0, 0)
+      } else {
+        sampleTrack(si, ts)
+        dummy.position.copy(ts.pos).addScaledVector(ts.right, -6.95)
+        dummy.position.y += 0.25
+        dummy.rotation.set(0, ts.yaw, 0)
+        dummy.scale.set(1, 1, 1)
+      }
+      dummy.updateMatrix()
+      relayMesh.setMatrixAt(i, dummy.matrix)
+    }
+    relayMesh.instanceMatrix.needsUpdate = true
+
+    // Street trees along BOTH parallel avenues (±12.5m..±16m out)
+    const baseTree = Math.floor((trainS - 60) / 14)
+    for (let i = 0; i < TREE_COUNT; i++) {
+      const slot = baseTree + Math.floor(i / 2)
+      const side = i % 2 === 0 ? -1 : 1
+      const si = slot * 14 + (side > 0 ? 5 : 0)
+      const inRiver = si > TAMA_BRIDGE_START - 12 && si < TAMA_BRIDGE_END + 12
+      const nearPlatform = side > 0 && ROUTE_STATIONS.some(st => si > st.km - 18 && si < st.km + st.platformLen + 8)
+      if (inRiver || nearPlatform) {
+        dummy.scale.set(0, 0, 0)
+        dummy.updateMatrix()
+        trunkMesh.setMatrixAt(i, dummy.matrix)
+        crownMesh.setMatrixAt(i, dummy.matrix)
+        continue
+      }
+      sampleTrack(si, ts)
+      const tHash = Math.abs(Math.sin(slot * 71.13 + side * 19.3) * 43758.5) % 1
+      const lat = side > 0 ? 10.8 + tHash * 2.5 : -(11.2 + tHash * 2.5)
+      const sc = 0.82 + tHash * 0.45
+      dummy.position.copy(ts.pos).addScaledVector(ts.right, lat)
+      dummy.position.y = -2.0
+      dummy.rotation.set(0, tHash * 6.28, 0)
+      dummy.scale.set(sc, sc, sc)
+      dummy.updateMatrix()
+      trunkMesh.setMatrixAt(i, dummy.matrix)
+
+      dummy.position.y = 0.55 * sc - 0.1
+      dummy.scale.set(sc * 1.12, sc * 0.95, sc * 1.12)
+      dummy.updateMatrix()
+      crownMesh.setMatrixAt(i, dummy.matrix)
+    }
+    trunkMesh.instanceMatrix.needsUpdate = true
+    crownMesh.instanceMatrix.needsUpdate = true
+
+    // Glowing Japanese Street Lamps every 26m on both sides
+    const baseLamp = Math.floor((trainS - 60) / 26)
+    for (let i = 0; i < LAMP_COUNT; i++) {
+      const slot = baseLamp + Math.floor(i / 2)
+      const side = i % 2 === 0 ? -1 : 1
+      const si = slot * 26
+      const inRiver = si > TAMA_BRIDGE_START - 20 && si < TAMA_BRIDGE_END + 20
+      const nearPlatform = side > 0 && ROUTE_STATIONS.some(st => si > st.km - 16 && si < st.km + st.platformLen + 8)
+      if (inRiver || nearPlatform) {
+        dummy.scale.set(0, 0, 0)
+        dummy.updateMatrix()
+        lampPoleMesh.setMatrixAt(i, dummy.matrix)
+        lampGlowMesh.setMatrixAt(i, dummy.matrix)
+        continue
+      }
+      sampleTrack(si, ts)
+      const lat = side > 0 ? 11.4 : -13.2
+      dummy.position.copy(ts.pos).addScaledVector(ts.right, lat)
+      dummy.position.y = -0.4
+      dummy.rotation.set(0, ts.yaw, 0)
+      dummy.scale.set(1, 1, 1)
+      dummy.updateMatrix()
+      lampPoleMesh.setMatrixAt(i, dummy.matrix)
+
+      dummy.position.copy(ts.pos).addScaledVector(ts.right, lat + side * 0.55)
+      dummy.position.y = 2.85
+      dummy.updateMatrix()
+      lampGlowMesh.setMatrixAt(i, dummy.matrix)
+    }
+    lampPoleMesh.instanceMatrix.needsUpdate = true
+    lampGlowMesh.instanceMatrix.needsUpdate = true
+
+    // Parallel avenue dashed road markings
+    const baseRoad = Math.floor((trainS - 50) / 11) * 11
+    for (let i = 0; i < ROAD_MARK_COUNT; i++) {
+      const si = baseRoad + Math.floor(i / 2) * 11
+      const side = i % 2 === 0 ? -1 : 1
+      const inRiver = si > TAMA_BRIDGE_START - 25 && si < TAMA_BRIDGE_END + 25
+      if (inRiver) {
+        dummy.scale.set(0, 0, 0)
+      } else {
+        sampleTrack(si, ts)
+        const lat = side > 0 ? 14.8 : -16.2
+        dummy.position.copy(ts.pos).addScaledVector(ts.right, lat)
+        dummy.position.y = -3.55
+        dummy.rotation.set(0, ts.yaw, 0)
+        dummy.scale.set(1, 1, 1)
+      }
+      dummy.updateMatrix()
+      roadMarkMesh.setMatrixAt(i, dummy.matrix)
+    }
+    roadMarkMesh.instanceMatrix.needsUpdate = true
+
+    // Animated city traffic cars gliding along the parallel avenues!
+    for (let i = 0; i < CAR_COUNT; i++) {
+      const side = i % 2 === 0 ? -1 : 1
+      const dir = i % 4 < 2 ? 1 : -1
+      const carSpeed = 12 + (i % 3) * 3.5
+      const span = 520
+      const rawOffset = (((i * 37 + elapsed * carSpeed * dir) % span) + span) % span
+      const si = trainS - 90 + rawOffset
+      const inRiver = si > TAMA_BRIDGE_START - 25 && si < TAMA_BRIDGE_END + 25
+      if (inRiver) {
+        dummy.scale.set(0, 0, 0)
+        dummy.updateMatrix()
+        trafficBodyMesh.setMatrixAt(i, dummy.matrix)
+        trafficHeadMesh.setMatrixAt(i, dummy.matrix)
+        trafficTailMesh.setMatrixAt(i, dummy.matrix)
+        continue
+      }
+      sampleTrack(si, ts)
+      const laneLat = side > 0 ? (dir > 0 ? 13.4 : 16.2) : (dir > 0 ? -14.8 : -17.6)
+      dummy.position.copy(ts.pos).addScaledVector(ts.right, laneLat)
+      dummy.position.y = -2.88
+      dummy.rotation.set(0, ts.yaw + (dir > 0 ? 0 : Math.PI), 0)
+      dummy.scale.set(1, 1, 1)
+      dummy.updateMatrix()
+      trafficBodyMesh.setMatrixAt(i, dummy.matrix)
+
+      // Headlights at front, taillights at rear
+      dummy.position.copy(ts.pos).addScaledVector(ts.right, laneLat).addScaledVector(ts.forward, dir * 2.08)
+      dummy.position.y = -3.02
+      dummy.updateMatrix()
+      trafficHeadMesh.setMatrixAt(i, dummy.matrix)
+
+      dummy.position.copy(ts.pos).addScaledVector(ts.right, laneLat).addScaledVector(ts.forward, -dir * 2.08)
+      dummy.position.y = -3.0
+      dummy.updateMatrix()
+      trafficTailMesh.setMatrixAt(i, dummy.matrix)
+    }
+    trafficBodyMesh.instanceMatrix.needsUpdate = true
+    trafficHeadMesh.instanceMatrix.needsUpdate = true
+    trafficTailMesh.instanceMatrix.needsUpdate = true
+
+    // Foreground & Midground Varied Japanese Buildings + Glowing Shop Signs
     const totalBldgs = BLDG_PER_TYPE * 3
-    const baseSlot = Math.floor((trainS - 70) / 10)
+    const baseSlot = Math.floor((trainS - 70) / 9)
     const counts = [0, 0, 0]
+    const signCounts = [0, 0, 0, 0, 0, 0]
     let roofIdx = 0
 
     for (let i = 0; i < totalBldgs; i++) {
       const slot = baseSlot + Math.floor(i / 2)
       const side = i % 2 === 0 ? -1 : 1
-      const si = slot * 10
+      const si = slot * 9
       const type = Math.abs(slot * 3 + (side > 0 ? 1 : 0)) % 3
       const idx = counts[type]++
       if (idx >= BLDG_PER_TYPE) continue
@@ -629,12 +944,11 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
       sampleTrack(si, ts)
       const hHash = Math.abs(Math.sin(slot * 12.9898 + side * 78.233) * 43758.5453) % 1
       const wHash = Math.abs(Math.sin(slot * 39.346 + side * 11.135) * 23421.631) % 1
-      const urbanBoost = si > 4300 ? 1.8 : si > 900 && si < 1450 ? 1.35 : 1.0
-      const bh = (10 + hHash * 26) * urbanBoost
+      const urbanBoost = si > 4300 ? 1.85 : si > 900 && si < 1450 ? 1.4 : 1.0
+      const bh = (9 + hHash * 26) * urbanBoost
       const bw = 11 + wHash * 12
-      const bd = 11 + hHash * 9
-      // Place buildings cleanly on BOTH left (-19..-46m) and right (+19..+46m) sides!
-      const distOut = side > 0 ? 20 + wHash * 26 : -(22 + wHash * 26)
+      const bd = 10 + hHash * 9
+      const distOut = side > 0 ? 22 + wHash * 24 : -(24 + wHash * 24)
 
       dummy.position.copy(ts.pos).addScaledVector(ts.right, distOut)
       dummy.position.y = bh * 0.5 - 3.6
@@ -643,14 +957,74 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
       dummy.updateMatrix()
       bldgMeshes[type].setMatrixAt(idx, dummy.matrix)
 
-      // Rooftop elevator penthouse / parapet cap
-      dummy.position.y = bh - 3.6 + 1.4
-      dummy.scale.set(bw * 0.42, 2.8, bd * 0.42)
+      // Rooftop penthouse
+      dummy.position.y = bh - 3.6 + 1.35
+      dummy.scale.set(bw * 0.44, 2.7, bd * 0.44)
       dummy.updateMatrix()
       rooftopMesh.setMatrixAt(roofIdx++, dummy.matrix)
+
+      // Attach glowing Japanese shop signboard onto foreground buildings!
+      if (wHash < 0.28) {
+        const sType = Math.abs(slot + (side > 0 ? 2 : 0)) % 6
+        const sIdx = signCounts[sType]
+        if (sIdx < SHOP_SIGN_PER) {
+          signCounts[sType]++
+          const signLat = distOut - side * (bw * 0.5 + 0.14)
+          dummy.position.copy(ts.pos).addScaledVector(ts.right, signLat)
+          dummy.position.y = 4.2 + hHash * 4.5
+          dummy.rotation.set(0, ts.yaw, 0)
+          dummy.scale.set(1, 1, 1)
+          dummy.updateMatrix()
+          shopSignMeshes[sType].setMatrixAt(sIdx, dummy.matrix)
+        }
+      }
     }
     for (const m of bldgMeshes) m.instanceMatrix.needsUpdate = true
     rooftopMesh.instanceMatrix.needsUpdate = true
+    for (let t = 0; t < 6; t++) {
+      for (let k = signCounts[t]; k < SHOP_SIGN_PER; k++) {
+        dummy.scale.set(0, 0, 0)
+        dummy.updateMatrix()
+        shopSignMeshes[t].setMatrixAt(k, dummy.matrix)
+      }
+      shopSignMeshes[t].instanceMatrix.needsUpdate = true
+    }
+
+    // Distant High-Rise Skyline Towers (58..108m out) + Red Aviation Warning Beacons
+    const baseSky = Math.floor((trainS - 90) / 28)
+    for (let i = 0; i < SKYLINE_COUNT; i++) {
+      const slot = baseSky + Math.floor(i / 2)
+      const side = i % 2 === 0 ? -1 : 1
+      const si = slot * 28
+      const hHash = Math.abs(Math.sin(slot * 93.1 + side * 41.7) * 43758.5) % 1
+      const wHash = Math.abs(Math.sin(slot * 17.3 + side * 63.9) * 23421.6) % 1
+      const hubBoost = si > 4200 ? 1.55 : si > 850 && si < 1500 ? 1.3 : 0.85
+      const bh = (38 + hHash * 54) * hubBoost
+      const bw = 18 + wHash * 18
+      const bd = 18 + hHash * 14
+      const distOut = side * (62 + wHash * 46)
+
+      sampleTrack(si, ts)
+      dummy.position.copy(ts.pos).addScaledVector(ts.right, distOut)
+      dummy.position.y = bh * 0.5 - 3.6
+      dummy.rotation.set(0, ts.yaw, 0)
+      dummy.scale.set(bw, bh, bd)
+      dummy.updateMatrix()
+      skylineMesh.setMatrixAt(i, dummy.matrix)
+
+      // Blinking red aviation beacon on top of tall towers
+      const blink = Math.sin(elapsed * 2.4 + slot) > -0.2
+      if (bh > 55 && blink) {
+        dummy.position.y = bh - 2.8
+        dummy.scale.set(1, 1, 1)
+      } else {
+        dummy.scale.set(0, 0, 0)
+      }
+      dummy.updateMatrix()
+      beaconMesh.setMatrixAt(i, dummy.matrix)
+    }
+    skylineMesh.instanceMatrix.needsUpdate = true
+    beaconMesh.instanceMatrix.needsUpdate = true
   }
 
   return { bldgMaterials, update }

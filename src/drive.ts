@@ -705,8 +705,8 @@ export async function startDriveMode() {
       camera.position.copy(leadAnchor.localToWorld(localCam))
       camera.rotation.set(ts.pitch - 0.03 + lookPitch, ts.yaw - 1.15 + lookYaw, 0, 'YXZ')
     } else if (view === 'exterior') {
-      // 3/4 Front-Left track-level hero shot looking back at the gleaming 6-car E233 on the rails!
-      localCam.set(-5.2, 2.5, -13.5)
+      // 3/4 Front-Left elevated hero shot clearing oncoming trains on track x = -4.2!
+      localCam.set(-6.8, 3.85, -14.2)
       camera.position.copy(leadAnchor.localToWorld(localCam))
       lookTarget.set(0.4, 2.0, 14)
       camera.lookAt(leadAnchor.localToWorld(lookTarget))
@@ -716,7 +716,7 @@ export async function startDriveMode() {
       camera.rotation.set(ts.pitch - 0.03 + lookPitch, ts.yaw + lookYaw, 0, 'YXZ')
     }
 
-    world.update(s)
+    world.update(s, now * 0.001)
     audio.update(speedKmh, notch, s)
 
     if (now - lastLcdUpdate > 66) {

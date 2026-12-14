@@ -349,6 +349,83 @@ export function createTrainSideEmissiveTexture() {
   })
 }
 
+export function createShopSignTexture(variant: number) {
+  const signs: [string, string, string, string][] = [
+    ['横浜信用金庫', 'YOKOHAMA BANK', '#f4f2e8', '#154b7a'],
+    ['鶴見・川崎歯科', '駅 徒歩1分 · 土日診療', '#f2f5f3', '#165a8a'],
+    ['珈琲 茶房', 'COFFEE & ROAST', '#3b291f', '#f6e2c2'],
+    ['カラオケ 歌のひろば', '24H OPEN', '#9e141c', '#fff4e0'],
+    ['京浜ゼミ', '大学受験 個別指導', '#005696', '#ffffff'],
+    ['富士薬局', 'くすり・処方せん', '#faf4e6', '#b81d22'],
+  ]
+  const [title, sub, bg, fg] = signs[variant % signs.length]
+  const tex = makeTex(512, 160, c => {
+    c.fillStyle = bg
+    c.fillRect(0, 0, 512, 160)
+    c.strokeStyle = fg
+    c.lineWidth = 8
+    c.strokeRect(8, 8, 496, 144)
+    c.fillStyle = fg
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.font = '900 54px "Yu Gothic", Meiryo, sans-serif'
+    c.fillText(title, 256, 68)
+    c.font = '700 24px Arial, "Yu Gothic", sans-serif'
+    c.fillText(sub, 256, 124)
+  })
+  return new T.MeshStandardMaterial({
+    map: tex,
+    emissive: 0xffffff,
+    emissiveMap: tex,
+    emissiveIntensity: 0.48,
+    roughness: 0.35,
+  })
+}
+
+export function createLedBoardMat(st: RouteStation) {
+  const tex = makeTex(512, 144, c => {
+    c.fillStyle = '#0d1216'
+    c.fillRect(0, 0, 512, 144)
+    c.fillStyle = st.accentHex
+    c.fillRect(0, 0, 512, 8)
+    c.fillStyle = '#eef4f7'
+    c.font = '700 18px "Yu Gothic", sans-serif'
+    c.textAlign = 'left'
+    c.fillText(`${st.ja}駅  次の電車  NEXT TRAINS`, 16, 30)
+    const rows = [
+      ['普通', '#008c45', '17:26', '東　京', '15両'],
+      ['快速', '#e87817', '17:31', '大　宮', '10両'],
+    ]
+    rows.forEach(([tp, col, tm, dest, cars], i) => {
+      const y = 52 + i * 44
+      c.fillStyle = '#050809'
+      c.fillRect(10, y - 4, 492, 38)
+      c.fillStyle = col
+      c.fillRect(16, y, 82, 30)
+      c.fillStyle = '#ffffff'
+      c.font = '700 20px "Yu Gothic", sans-serif'
+      c.textAlign = 'center'
+      c.fillText(tp, 57, y + 22)
+      c.fillStyle = '#ff9830'
+      c.font = '700 24px Consolas, monospace'
+      c.fillText(tm, 160, y + 23)
+      c.fillStyle = '#ffb347'
+      c.font = '700 24px "Yu Gothic", sans-serif'
+      c.fillText(dest, 290, y + 23)
+      c.fillStyle = '#7dff8e'
+      c.font = '700 22px "Yu Gothic", sans-serif'
+      c.fillText(cars, 435, y + 23)
+    })
+  })
+  return new T.MeshStandardMaterial({
+    map: tex,
+    emissive: 0xffffff,
+    emissiveMap: tex,
+    emissiveIntensity: 1.15,
+    roughness: 0.25,
+  })
+}
+
 export function createStationSignMat(st: RouteStation) {
   const tex = makeTex(512, 160, c => {
     c.fillStyle = '#f4f7f2'
