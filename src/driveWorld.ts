@@ -11,8 +11,8 @@ import {
 import { createBuildingFacadeTextures, createStationSignMat, createStopMarkerMat } from './driveTextures'
 import { surface } from './surface'
 
-// Build a smooth, zero-seam extruded ribbon mesh along the entire route [sStart..sEnd].
-// Profile is a list of [latX, offY] cross-section points in track-local coordinates.
+// Smooth continuous extruded ribbon along the 3D rail spline [sStart..sEnd].
+// Winding order (a, b, c, b, d, c) ensures cross(+right, -Z) = +Y upward normals!
 function buildTrackRibbon(
   sStart: number,
   sEnd: number,
@@ -28,7 +28,6 @@ function buildTrackRibbon(
   const uvs = new Float32Array(rows * cols * 2)
   const indices: number[] = []
 
-  // Cumulative profile length for clean U mapping
   const profU = [0]
   for (let j = 1; j < cols; j++) {
     const dx = profile[j][0] - profile[j - 1][0]
@@ -58,7 +57,8 @@ function buildTrackRibbon(
         const b = a + 1
         const c = (i + 1) * cols + j
         const d = c + 1
-        indices.push(a, c, b, b, c, d)
+        // Upward (+Y) outward-facing winding!
+        indices.push(a, b, c, b, d, c)
       }
     }
   }
@@ -71,6 +71,76 @@ function buildTrackRibbon(
   const mesh = new T.Mesh(geo, material)
   mesh.receiveShadow = true
   return mesh
+}
+
+// Detailed Open-Truss Steel Catenary Portal (matching src/rails.ts: concrete poles,
+// twin angle-iron chords, diagonal Warren lattice struts, knee braces & ceramic insulators!)
+function createTrussPortalTemplate(): T.Group {
+  const g = new T.Group()
+  const poleMat = new T.MeshStandardMaterial({ color: 0x8a867d, roughness: 0.84, metalness: 0.06 })
+  const steelMat = new T.MeshStandardMaterial({ color: 0x5c5b55, roughness: 0.62, metalness: 0.52 })
+  const alloyMat = new T.MeshStandardMaterial({ color: 0x898c86, roughness: 0.44, metalness: 0.68 })
+  const insulMat = new T.MeshStandardMaterial({ color: 0xd8d5c5, roughness: 0.25, metalness: 0.08 })
+
+  const poleGeo = new T.CylinderGeometry(0.145, 0.185, 7.8, 10)
+  const collarGeo = new T.CylinderGeometry(0.18, 0.18, 0.08, 10)
+  const baseGeo = new T.BoxGeometry(0.46, 0.65, 0.48)
+
+  for (const px of [-7.6, 3.2]) {
+    const pole = new T.Mesh(poleGeo, poleMat)
+    pole.position.set(px, 3.55, 0)
+    pole.castShadow = true
+    g.add(pole)
+
+    const base = new T.Mesh(baseGeo, poleMat)
+    base.position.set(px, -0.25, 0)
+    g.add(base)
+
+    for (const cy of [4.8, 6.2, 6.95]) {
+      const col = new T.Mesh(collarGeo, alloyMat)
+      col.position.set(px, cy, 0)
+      g.add(col)
+    }
+
+    // Diagonal knee brace from pole up to truss chord
+    const side = px < 0 ? 1 : -1
+    const brace = new T.Mesh(new T.BoxGeometry(0.09, 1.85, 0.09), steelMat)
+    brace.position.set(px + side * 0.62, 5.72, 0)
+    brace.rotation.z = side * 0.72
+    g.add(brace)
+  }
+
+  // Twin horizontal truss chords spanning -7.6 .. +3.2 (width = 10.8m, center = -2.2m)
+  for (const ty of [6.32, 6.88]) {
+    const chord = new T.Mesh(new T.BoxGeometry(11.1, 0.1, 0.26), steelMat)
+    chord.position.set(-2.2, ty, 0)
+    chord.castShadow = true
+    g.add(chord)
+  }
+
+  // 18 Diagonal Warren lattice struts inside the overhead truss
+  const diagGeo = new T.BoxGeometry(0.055, 0.78, 0.18)
+  for (let i = 0; i < 18; i++) {
+    const x = -7.3 + i * 0.6
+    const strut = new T.Mesh(diagGeo, alloyMat)
+    strut.position.set(x, 6.6, 0)
+    strut.rotation.z = i % 2 === 0 ? 0.76 : -0.76
+    g.add(strut)
+  }
+
+  // Ceramic disc insulators & cantilever droppers above both tracks (x = 0 and x = -4.2)
+  const insulGeo = new T.CylinderGeometry(0.075, 0.075, 0.42, 8)
+  const dropperGeo = new T.CylinderGeometry(0.02, 0.02, 1.32, 6)
+  for (const tx of [0, -4.2]) {
+    const ins = new T.Mesh(insulGeo, insulMat)
+    ins.position.set(tx, 6.08, 0)
+    g.add(ins)
+    const drop = new T.Mesh(dropperGeo, alloyMat)
+    drop.position.set(tx, 5.65, 0)
+    g.add(drop)
+  }
+
+  return g
 }
 
 function buildPhotorealStation(
@@ -89,26 +159,27 @@ function buildPhotorealStation(
 
   const darkMetal = new T.MeshStandardMaterial({ color: 0x262c32, roughness: 0.4, metalness: 0.68 })
   const silverMetal = new T.MeshStandardMaterial({ color: 0xc2c8cc, roughness: 0.28, metalness: 0.82 })
-  const tactileMat = new T.MeshStandardMaterial({ color: 0xebb628, roughness: 0.58 })
-  const accentMat = new T.MeshStandardMaterial({ color: st.accentNum, roughness: 0.38, metalness: 0.18 })
+  const tactileMat = new T.MeshStandardMaterial({ color: 0xebb628, roughness: 0.56 })
+  const accentMat = new T.MeshStandardMaterial({ color: st.accentNum, roughness: 0.36, metalness: 0.18 })
   const pillarMat = new T.MeshStandardMaterial({
-    color: st.isMajor ? 0x2d343c : 0xd4d6ce,
-    roughness: 0.46,
-    metalness: st.isMajor ? 0.48 : 0.18,
+    color: st.isMajor ? 0x2f363e : 0xd2d4ca,
+    roughness: 0.48,
+    metalness: st.isMajor ? 0.48 : 0.16,
   })
+  const tealTrim = new T.MeshStandardMaterial({ color: st.isMajor ? 0x262d34 : 0x6c938f, roughness: 0.5, metalness: 0.24 })
   const lampMat = new T.MeshBasicMaterial({ color: 0xf0fcff })
   const gateGlassMat = new T.MeshStandardMaterial({
     color: 0xa6d4e2,
     roughness: 0.08,
-    metalness: 0.25,
+    metalness: 0.28,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.36,
   })
   const benchMat = new T.MeshStandardMaterial({ color: st.isMajor ? 0x24425c : 0xc47732, roughness: 0.52 })
 
-  // Platform deck (using real scanned concrete_floor_worn_001 KTX2 PBR!)
-  const deck = new T.Mesh(new T.BoxGeometry(7.4, 1.16, len), platformMat)
-  deck.position.set(5.4, 0.44, midZ)
+  // Platform deck (scanned concrete_floor_worn_001 KTX2 PBR!)
+  const deck = new T.Mesh(new T.BoxGeometry(7.6, 1.16, len), platformMat)
+  deck.position.set(5.5, 0.44, midZ)
   deck.receiveShadow = true
   g.add(deck)
 
@@ -116,12 +187,10 @@ function buildPhotorealStation(
   coping.position.set(1.74, 0.44, midZ)
   g.add(coping)
 
-  // Yellow tactile paving strip
   const tactile = new T.Mesh(new T.BoxGeometry(0.34, 0.025, len), tactileMat)
   tactile.position.set(2.38, 1.035, midZ)
   g.add(tactile)
 
-  // Platform Screen Doors (glass top + metallic cabinets + line stripe) OR Open Edge safety line
   if (st.hasGates) {
     const lower = new T.Mesh(new T.BoxGeometry(0.16, 0.62, len - 4), silverMetal)
     lower.position.set(1.88, 1.34, midZ)
@@ -141,41 +210,50 @@ function buildPhotorealStation(
     g.add(safety)
   }
 
-  // Canopy roof (using real scanned corrugated_iron KTX2 PBR!) + steel beams + fluorescent tubes
-  const roof = new T.Mesh(new T.BoxGeometry(8.0, 0.24, len * 0.9), roofMat)
-  roof.position.set(5.4, 4.98, midZ)
-  roof.castShadow = true
-  g.add(roof)
+  // Authentic V-sloped Japanese station canopy (matching src/canopy.ts!)
+  for (const s of [-1, 1]) {
+    const wing = new T.Mesh(new T.BoxGeometry(4.15, 0.14, len * 0.9), roofMat)
+    wing.position.set(5.5 + s * 2.02, 5.02, midZ)
+    wing.rotation.z = s * 0.055
+    wing.castShadow = true
+    g.add(wing)
 
-  const fascia = new T.Mesh(new T.BoxGeometry(0.16, 0.42, len * 0.9), darkMetal)
-  fascia.position.set(1.42, 4.86, midZ)
-  g.add(fascia)
+    const fascia = new T.Mesh(new T.BoxGeometry(0.12, 0.36, len * 0.9), tealTrim)
+    fascia.position.set(5.5 + s * 4.08, 4.98, midZ)
+    g.add(fascia)
+  }
 
-  for (const lx of [2.75, 6.2]) {
-    const tube = new T.Mesh(new T.BoxGeometry(0.24, 0.06, len * 0.86), lampMat)
+  for (const lx of [2.85, 6.2]) {
+    const tube = new T.Mesh(new T.BoxGeometry(0.22, 0.055, len * 0.86), lampMat)
     tube.position.set(lx, 4.78, midZ)
     g.add(tube)
   }
 
-  // Steel H-columns + benches along platform centerline
+  // Steel H-columns with diagonal knee braces & benches
   const pillarGeo = new T.BoxGeometry(0.38, 3.92, 0.38)
   const collarGeo = new T.BoxGeometry(0.42, 0.22, 0.42)
-  for (let z = -6; z <= len - 14; z += 14) {
+  const braceGeo = new T.BoxGeometry(1.35, 0.1, 0.1)
+  for (let z = -6; z <= len - 14; z += 12) {
     const p = new T.Mesh(pillarGeo, pillarMat)
-    p.position.set(5.2, 2.98, z)
+    p.position.set(5.5, 2.98, z)
     p.castShadow = true
     g.add(p)
     const col = new T.Mesh(collarGeo, accentMat)
-    col.position.set(5.2, 3.45, z)
+    col.position.set(5.5, 3.45, z)
     g.add(col)
-    if (z > 10 && z % 28 === 0) {
-      const bench = new T.Mesh(new T.BoxGeometry(0.7, 0.46, 2.8), benchMat)
-      bench.position.set(5.2, 1.26, z + 5)
+    for (const s of [-1, 1]) {
+      const br = new T.Mesh(braceGeo, pillarMat)
+      br.position.set(5.5 + s * 0.68, 4.45, z)
+      br.rotation.z = s * 0.44
+      g.add(br)
+    }
+    if (z > 10 && z % 24 === 0) {
+      const bench = new T.Mesh(new T.BoxGeometry(0.75, 0.46, 2.8), benchMat)
+      bench.position.set(5.5, 1.26, z + 5)
       g.add(bench)
     }
   }
 
-  // Major Hub Overhead Concourse Skybridge (Kawasaki, Shinagawa, Tokyo)
   if (st.isMajor) {
     const bridge = new T.Mesh(new T.BoxGeometry(24, 3.2, 9.5), concreteMat)
     bridge.position.set(-0.5, 6.8, midZ - 12)
@@ -185,7 +263,6 @@ function buildPhotorealStation(
     g.add(bStripe)
   }
 
-  // Backlit Overhead Station Nameboards
   const signMat = createStationSignMat(st)
   const signGeo = new T.BoxGeometry(2.65, 0.84, 0.16)
   for (const sz of [14, 46, 82, 118]) {
@@ -198,7 +275,6 @@ function buildPhotorealStation(
     g.add(sMesh)
   }
 
-  // Iconic 停 STOP sign right at z = 0 (exact target stopping point!)
   const stopPost = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 2.8, 8), darkMetal)
   stopPost.position.set(1.88, 1.85, -0.4)
   g.add(stopPost)
@@ -206,7 +282,6 @@ function buildPhotorealStation(
   stopBoard.position.set(1.88, 2.55, -0.4)
   g.add(stopBoard)
 
-  // Trackside 3-aspect departure signal ahead of platform
   const sigPost = new T.Mesh(new T.CylinderGeometry(0.06, 0.07, 4.4, 8), darkMetal)
   sigPost.position.set(2.15, 2.2, -16)
   g.add(sigPost)
@@ -226,16 +301,17 @@ export type DriveWorldRig = {
 }
 
 export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
-  // Real scanned KTX2 PBR textures from public/ (same assets that make Tsurumi & Kawasaki look photoreal!)
+  // Real scanned KTX2 PBR textures from public/
   const ballastMap = surface('ballast')
   const ballastNorm = surface('ballast-normal')
   ballastMap.wrapS = ballastMap.wrapT = T.RepeatWrapping
   ballastNorm.wrapS = ballastNorm.wrapT = T.RepeatWrapping
 
   const ballastMat = new T.MeshStandardMaterial({
+    color: 0xc2bcb2,
     map: ballastMap,
     normalMap: ballastNorm,
-    normalScale: new T.Vector2(1.25, 1.25),
+    normalScale: new T.Vector2(1.3, 1.3),
     roughness: 0.92,
     metalness: 0.03,
   })
@@ -255,11 +331,11 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
   })
 
   const platformMat = new T.MeshStandardMaterial({
-    color: 0xd6d4ca,
+    color: 0xd8d6cc,
     map: concreteMap,
     normalMap: concreteNorm,
     normalScale: new T.Vector2(0.75, 0.75),
-    roughness: 0.78,
+    roughness: 0.76,
     metalness: 0.06,
   })
 
@@ -269,32 +345,32 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
   roofNorm.wrapS = roofNorm.wrapT = T.RepeatWrapping
 
   const roofMat = new T.MeshStandardMaterial({
-    color: 0x868b86,
+    color: 0x8e938d,
     map: roofMap,
     normalMap: roofNorm,
-    normalScale: new T.Vector2(0.8, 0.8),
-    roughness: 0.64,
+    normalScale: new T.Vector2(0.85, 0.85),
+    roughness: 0.62,
     metalness: 0.34,
   })
 
-  const railHeadMat = new T.MeshStandardMaterial({ color: 0xd0d4d6, roughness: 0.2, metalness: 0.9 })
-  const railWebMat = new T.MeshStandardMaterial({ color: 0x5c3e2b, roughness: 0.78, metalness: 0.35 })
+  const railHeadMat = new T.MeshStandardMaterial({ color: 0xd6dadc, roughness: 0.18, metalness: 0.92 })
+  const railWebMat = new T.MeshStandardMaterial({ color: 0x62432e, roughness: 0.78, metalness: 0.35 })
   const wireMat = new T.MeshBasicMaterial({ color: 0x1b1e21 })
 
   const sMin = -120
   const sMax = ROUTE_TOTAL_M + 220
 
-  // 1. Continuous Smooth Ballast Bed & Viaduct Embankment (ZERO stair-stepping on curves!)
+  // 1. Continuous Smooth Ballast Bed (UPWARD normals -> crisp sunlit KTX2 gravel!)
   scene.add(
     buildTrackRibbon(
       sMin,
       sMax,
       5,
       [
-        [-7.2, -0.55],
-        [-6.6, -0.04],
-        [2.2, -0.04],
-        [2.8, -0.55],
+        [-7.6, -0.58],
+        [-6.8, -0.04],
+        [2.3, -0.04],
+        [3.1, -0.58],
       ],
       3.0,
       3.0,
@@ -302,17 +378,17 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
     )
   )
 
-  // Concrete viaduct lower deck underneath ballast
+  // Concrete viaduct lower retaining walls & parapet edges
   scene.add(
     buildTrackRibbon(
       sMin,
       sMax,
       10,
       [
-        [-7.4, -2.4],
-        [-7.4, -0.45],
-        [3.0, -0.45],
-        [3.0, -2.4],
+        [-7.8, -3.2],
+        [-7.8, -0.45],
+        [3.3, -0.45],
+        [3.3, -3.2],
       ],
       4.0,
       4.0,
@@ -320,12 +396,11 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
     )
   )
 
-  // 2. 4 Continuous Smooth Rolled Steel Rails (1.067m Cape gauge on active track 0 & adjacent track -4.2)
+  // 2. 4 Continuous Smooth Rolled Steel Rails (1.067m Cape gauge) + Overhead Catenary Wires
   const gaugeHalf = 1.067 / 2
   for (const trackX of [0, -4.2]) {
     for (const side of [-1, 1]) {
       const rx = trackX + side * gaugeHalf
-      // Shiny metallic rail crown
       scene.add(
         buildTrackRibbon(
           sMin,
@@ -340,17 +415,16 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
           railHeadMat
         )
       )
-      // Rusted steel rail sides
       scene.add(
         buildTrackRibbon(
           sMin,
           sMax,
           5,
           [
-            [rx - 0.04, 0.0],
+            [rx - 0.042, 0.0],
             [rx - 0.032, 0.142],
             [rx + 0.032, 0.142],
-            [rx + 0.04, 0.0],
+            [rx + 0.042, 0.0],
           ],
           1,
           5,
@@ -358,7 +432,6 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
         )
       )
     }
-    // Continuous overhead contact wire (y = 5.02m) & messenger wire (y = 5.82m)
     for (const wy of [5.02, 5.82]) {
       scene.add(
         buildTrackRibbon(
@@ -366,8 +439,8 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
           sMax,
           6,
           [
-            [trackX - 0.018, wy],
-            [trackX + 0.018, wy],
+            [trackX - 0.016, wy],
+            [trackX + 0.016, wy],
           ],
           1,
           10,
@@ -379,16 +452,15 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
 
   // 3. Tama River Water + Detailed Steel Warren Truss Bridge (多摩川橋梁)
   const river = new T.Mesh(
-    new T.PlaneGeometry(460, TAMA_BRIDGE_END - TAMA_BRIDGE_START + 80),
-    new T.MeshStandardMaterial({ color: 0x1c4a6e, roughness: 0.14, metalness: 0.65 })
+    new T.PlaneGeometry(480, TAMA_BRIDGE_END - TAMA_BRIDGE_START + 80),
+    new T.MeshStandardMaterial({ color: 0x205278, roughness: 0.12, metalness: 0.72 })
   )
   river.rotation.x = -Math.PI / 2
   const bridgeMid = (TAMA_BRIDGE_START + TAMA_BRIDGE_END) * 0.5
-  const bMidPt = trackPoint(bridgeMid, 0, -2.6)
-  river.position.copy(bMidPt)
+  river.position.copy(trackPoint(bridgeMid, 0, -2.5))
   scene.add(river)
 
-  const trussMat = new T.MeshStandardMaterial({ color: 0x486274, roughness: 0.45, metalness: 0.64 })
+  const trussMat = new T.MeshStandardMaterial({ color: 0x4b6578, roughness: 0.45, metalness: 0.64 })
   const spanLen = 36
   for (let bs = TAMA_BRIDGE_START; bs < TAMA_BRIDGE_END; bs += spanLen) {
     const ts = sampleTrack(bs + spanLen * 0.5)
@@ -430,10 +502,9 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
 
   // 4. Tokyo Tower Landmark near Shimbashi
   const tower = new T.Group()
-  const tPos = trackPoint(5720, -118, -4.2)
-  tower.position.copy(tPos)
-  const redTower = new T.MeshStandardMaterial({ color: 0xe64026, roughness: 0.45, emissive: 0x551208, emissiveIntensity: 0.45 })
-  const whiteTower = new T.MeshStandardMaterial({ color: 0xf4f2ed, roughness: 0.45, emissive: 0x33302c, emissiveIntensity: 0.3 })
+  tower.position.copy(trackPoint(5720, -118, -4.2))
+  const redTower = new T.MeshStandardMaterial({ color: 0xe64026, roughness: 0.45, emissive: 0x551208, emissiveIntensity: 0.4 })
+  const whiteTower = new T.MeshStandardMaterial({ color: 0xf4f2ed, roughness: 0.45, emissive: 0x33302c, emissiveIntensity: 0.25 })
   for (let i = 0; i < 6; i++) {
     const h = 26
     const rBot = 14 - i * 2.1
@@ -452,61 +523,62 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
     scene.add(buildPhotorealStation(st, platformMat, concreteMat, roofMat))
   }
 
-  // 6. Recycled Instanced Concrete Sleepers, Catenary Portals & Real CityAtlas Japanese Buildings
+  // 6. Recycled Concrete Sleepers (InstancedMesh)
   const SLEEPER_COUNT = 260
   const sleeperMesh = new T.InstancedMesh(
-    new T.BoxGeometry(2.15, 0.14, 0.25),
-    new T.MeshStandardMaterial({ color: 0x5c574f, roughness: 0.92 }),
+    new T.BoxGeometry(2.12, 0.14, 0.25),
+    new T.MeshStandardMaterial({ color: 0x6f6a60, roughness: 0.9 }),
     SLEEPER_COUNT * 2
   )
   sleeperMesh.frustumCulled = false
+  sleeperMesh.receiveShadow = true
   scene.add(sleeperMesh)
 
+  // 7. 18 Recycled Detailed Open-Truss Steel Catenary Portals!
   const PORTAL_COUNT = 18
-  const poleMat = new T.MeshStandardMaterial({ color: 0x85827a, roughness: 0.82, metalness: 0.08 })
-  const trussSteelMat = new T.MeshStandardMaterial({ color: 0x676d70, roughness: 0.45, metalness: 0.65 })
-  const insulMat = new T.MeshStandardMaterial({ color: 0xd0cec0, roughness: 0.25, metalness: 0.08 })
+  const portalTemplate = createTrussPortalTemplate()
+  const portals: T.Group[] = []
+  for (let i = 0; i < PORTAL_COUNT; i++) {
+    const p = i === 0 ? portalTemplate : portalTemplate.clone()
+    scene.add(p)
+    portals.push(p)
+  }
 
-  const portalPostMesh = new T.InstancedMesh(new T.CylinderGeometry(0.15, 0.19, 7.6, 8), poleMat, PORTAL_COUNT * 2)
-  portalPostMesh.frustumCulled = false
-  scene.add(portalPostMesh)
-
-  const portalBeamMesh = new T.InstancedMesh(new T.BoxGeometry(11.2, 0.42, 0.32), trussSteelMat, PORTAL_COUNT)
-  portalBeamMesh.frustumCulled = false
-  scene.add(portalBeamMesh)
-
-  const insulMesh = new T.InstancedMesh(new T.CylinderGeometry(0.08, 0.08, 0.45, 8), insulMat, PORTAL_COUNT * 2)
-  insulMesh.frustumCulled = false
-  scene.add(insulMesh)
-
-  // Illuminated Japanese building facade PBR material
-  const facadeTex = createBuildingFacadeTextures(true)
-  const facadeMat = new T.MeshStandardMaterial({
-    map: facadeTex.colorTex,
-    emissive: 0xffd9a0,
-    emissiveMap: facadeTex.emissiveTex,
-    emissiveIntensity: 0.78,
-    roughness: 0.58,
-    metalness: 0.25,
-  })
-  const BLDG_COUNT = 84
-  const bldgMesh = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), facadeMat, BLDG_COUNT)
-  bldgMesh.frustumCulled = false
-  scene.add(bldgMesh)
-
-  const beaconMesh = new T.InstancedMesh(
-    new T.SphereGeometry(0.45, 6, 6),
-    new T.MeshBasicMaterial({ color: 0xff3b30 }),
-    BLDG_COUNT
+  // 8. Realistic 3-Archetype Japanese Cityscape (NO neon yellow grids!) + Rooftop Penthouses
+  const facadeSets = createBuildingFacadeTextures(true)
+  const bldgMaterials = facadeSets.map(
+    set =>
+      new T.MeshStandardMaterial({
+        map: set.colorTex,
+        emissive: 0xffd596,
+        emissiveMap: set.emissiveTex,
+        emissiveIntensity: 0.45,
+        roughness: 0.68,
+        metalness: 0.16,
+      })
   )
-  beaconMesh.frustumCulled = false
-  scene.add(beaconMesh)
+  const BLDG_PER_TYPE = 36 // 108 varied buildings on BOTH sides of the corridor!
+  const bldgMeshes = bldgMaterials.map(mat => {
+    const m = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), mat, BLDG_PER_TYPE)
+    m.frustumCulled = false
+    m.castShadow = true
+    m.receiveShadow = true
+    scene.add(m)
+    return m
+  })
+  const rooftopMesh = new T.InstancedMesh(
+    new T.BoxGeometry(1, 1, 1),
+    new T.MeshStandardMaterial({ color: 0x6b6d6c, roughness: 0.85 }),
+    BLDG_PER_TYPE * 3
+  )
+  rooftopMesh.frustumCulled = false
+  scene.add(rooftopMesh)
 
   const dummy = new T.Object3D()
   const ts = sampleTrack(0)
 
   function update(trainS: number) {
-    // Concrete sleepers every 1.25m on both tracks (100% tangent-locked via sampleTrack!)
+    // Sleepers every 1.25m on both tracks
     const baseSlp = Math.floor((trainS - 45) / 1.25) * 1.25
     let slpIdx = 0
     for (let i = 0; i < SLEEPER_COUNT; i++) {
@@ -523,77 +595,63 @@ export function buildDriveWorld(scene: T.Scene): DriveWorldRig {
     }
     sleeperMesh.instanceMatrix.needsUpdate = true
 
-    // Overhead catenary portals + ceramic insulators every 30m
+    // Detailed open-truss catenary portals every 30m
     const basePort = Math.floor((trainS - 50) / 30) * 30
     for (let i = 0; i < PORTAL_COUNT; i++) {
       const si = basePort + i * 30
       sampleTrack(si, ts)
-      for (let side = 0; side < 2; side++) {
-        const px = side === 0 ? -7.5 : 3.2
-        dummy.position.copy(ts.pos).addScaledVector(ts.right, px)
-        dummy.position.y += 3.55
-        dummy.rotation.set(0, ts.yaw, 0)
-        dummy.scale.set(1, 1, 1)
-        dummy.updateMatrix()
-        portalPostMesh.setMatrixAt(i * 2 + side, dummy.matrix)
-
-        // Ceramic insulator above each track centerline
-        const ix = side === 0 ? -4.2 : 0
-        dummy.position.copy(ts.pos).addScaledVector(ts.right, ix)
-        dummy.position.y += 6.15
-        dummy.updateMatrix()
-        insulMesh.setMatrixAt(i * 2 + side, dummy.matrix)
-      }
-      dummy.position.copy(ts.pos).addScaledVector(ts.right, -2.15)
-      dummy.position.y += 6.62
-      dummy.rotation.set(0, ts.yaw, 0)
-      dummy.scale.set(1, 1, 1)
-      dummy.updateMatrix()
-      portalBeamMesh.setMatrixAt(i, dummy.matrix)
+      portals[i].position.copy(ts.pos)
+      portals[i].rotation.set(0, ts.yaw, 0)
     }
-    portalPostMesh.instanceMatrix.needsUpdate = true
-    portalBeamMesh.instanceMatrix.needsUpdate = true
-    insulMesh.instanceMatrix.needsUpdate = true
 
-    // Japanese Cityscape Buildings using cityAtlas facade texture
-    const baseBldg = Math.floor((trainS - 60) / 14)
-    for (let i = 0; i < BLDG_COUNT; i++) {
-      const slot = baseBldg + Math.floor(i / 2)
+    // Varied Realistic Japanese Cityscape on BOTH sides (left & right, 2 rows deep!)
+    const totalBldgs = BLDG_PER_TYPE * 3
+    const baseSlot = Math.floor((trainS - 70) / 10)
+    const counts = [0, 0, 0]
+    let roofIdx = 0
+
+    for (let i = 0; i < totalBldgs; i++) {
+      const slot = baseSlot + Math.floor(i / 2)
       const side = i % 2 === 0 ? -1 : 1
-      const si = slot * 14
+      const si = slot * 10
+      const type = Math.abs(slot * 3 + (side > 0 ? 1 : 0)) % 3
+      const idx = counts[type]++
+      if (idx >= BLDG_PER_TYPE) continue
+
       if (si > TAMA_BRIDGE_START - 55 && si < TAMA_BRIDGE_END + 55) {
         dummy.scale.set(0, 0, 0)
         dummy.updateMatrix()
-        bldgMesh.setMatrixAt(i, dummy.matrix)
-        beaconMesh.setMatrixAt(i, dummy.matrix)
+        bldgMeshes[type].setMatrixAt(idx, dummy.matrix)
+        rooftopMesh.setMatrixAt(roofIdx++, dummy.matrix)
         continue
       }
+
       sampleTrack(si, ts)
       const hHash = Math.abs(Math.sin(slot * 12.9898 + side * 78.233) * 43758.5453) % 1
       const wHash = Math.abs(Math.sin(slot * 39.346 + side * 11.135) * 23421.631) % 1
-      const urbanBoost = si > 4300 ? 2.0 : si > 900 && si < 1450 ? 1.5 : 1.05
-      const bh = (12 + hHash * 32) * urbanBoost
+      const urbanBoost = si > 4300 ? 1.8 : si > 900 && si < 1450 ? 1.35 : 1.0
+      const bh = (10 + hHash * 26) * urbanBoost
       const bw = 11 + wHash * 12
       const bd = 11 + hHash * 9
-      const distOut = side > 0 ? 21 + wHash * 26 : -(25 + wHash * 26)
+      // Place buildings cleanly on BOTH left (-19..-46m) and right (+19..+46m) sides!
+      const distOut = side > 0 ? 20 + wHash * 26 : -(22 + wHash * 26)
 
       dummy.position.copy(ts.pos).addScaledVector(ts.right, distOut)
-      dummy.position.y = bh * 0.5 - 4.2
+      dummy.position.y = bh * 0.5 - 3.6
       dummy.rotation.set(0, ts.yaw, 0)
       dummy.scale.set(bw, bh, bd)
       dummy.updateMatrix()
-      bldgMesh.setMatrixAt(i, dummy.matrix)
+      bldgMeshes[type].setMatrixAt(idx, dummy.matrix)
 
-      if (bh > 38) {
-        dummy.position.y = bh - 3.6
-        dummy.scale.set(1, 1, 1)
-      } else dummy.scale.set(0, 0, 0)
+      // Rooftop elevator penthouse / parapet cap
+      dummy.position.y = bh - 3.6 + 1.4
+      dummy.scale.set(bw * 0.42, 2.8, bd * 0.42)
       dummy.updateMatrix()
-      beaconMesh.setMatrixAt(i, dummy.matrix)
+      rooftopMesh.setMatrixAt(roofIdx++, dummy.matrix)
     }
-    bldgMesh.instanceMatrix.needsUpdate = true
-    beaconMesh.instanceMatrix.needsUpdate = true
+    for (const m of bldgMeshes) m.instanceMatrix.needsUpdate = true
+    rooftopMesh.instanceMatrix.needsUpdate = true
   }
 
-  return { bldgMaterials: [facadeMat], update }
+  return { bldgMaterials, update }
 }

@@ -1,5 +1,9 @@
 import * as T from 'three'
-import { PMREMGenerator, WebGPURenderer } from 'three/webgpu'
+import { NodeMaterial, PMREMGenerator, WebGPURenderer } from 'three/webgpu'
+import {
+  Fn, cameraProjectionMatrix, cameraViewMatrix, distance, dot, exp, float, floor, fract,
+  mat3, max, min, mix, normalize, positionGeometry, sin, smoothstep, uniform, varying, vec3, vec4
+} from 'three/tsl'
 import {
   ROUTE_STATIONS,
   ROUTE_TOTAL_M,
@@ -10,16 +14,13 @@ import {
   trackPoint,
 } from './driveRoute'
 import { DriveAudio } from './driveAudio'
-import {
-  CabDisplays,
-  createSkyTexture,
-  createTrainSideEmissiveTexture,
-  createTrainSideTexture,
-} from './driveTextures'
+import { CabDisplays } from './driveTextures'
 import { buildPassengerInterior, buildTokyoCab } from './driveInterior'
 import { buildDriveWorld } from './driveWorld'
+import { createDetailedE233Car } from './train'
+import { skyRadianceTSL, sunDir, summerSun } from './daylight'
 import { checkTextureSupport, readTexture } from './ktx'
-import { loadSurfaces } from './surface'
+import { loadSurfaces, surface } from './surface'
 
 type CameraView = 'cab' | 'interior' | 'window' | 'exterior' | 'front'
 type DriveTime = 'day' | 'sunset' | 'night'
@@ -87,123 +88,83 @@ const TIME_PALETTES: Record<
   },
 }
 
-// Build an articulated 6-car E233 consist where EVERY car is positioned independently
-// between its own front & rear bogies on the exact 3D rail spline (0.00m curve derailment!).
+// Build an articulated 6-car photorealistic E233 consist using the EXACT station-grade
+// builder from src/train.ts (beveled nose, recessed sliding doors, wipers, interior seats,
+// hanging straps, bogies, wheels & pantographs!) — each car bogie-locked to the rail spline.
 function buildArticulatedTrain(livery: 'shonan' | 'keihin', scene: T.Scene): T.Group[] {
-  const sideTex = createTrainSideTexture(livery)
-  const sideEmissiveTex = createTrainSideEmissiveTexture()
-  const sideMat = new T.MeshStandardMaterial({
-    map: sideTex,
-    emissive: 0xffe8ba,
-    emissiveMap: sideEmissiveTex,
-    emissiveIntensity: 0.95,
-    roughness: 0.3,
-    metalness: 0.65,
-  })
-  const roofMat = new T.MeshStandardMaterial({ color: 0x9aa2a6, roughness: 0.48, metalness: 0.5 })
-  const underMat = new T.MeshStandardMaterial({ color: 0x222629, roughness: 0.78, metalness: 0.35 })
-  const faceMat = new T.MeshStandardMaterial({ color: 0xe2e6e8, roughness: 0.3, metalness: 0.45 })
-  const maskMat = new T.MeshStandardMaterial({ color: 0x141a20, roughness: 0.14, metalness: 0.7 })
-  const stripeMat = new T.MeshStandardMaterial({
-    color: livery === 'shonan' ? 0xf68b1e : 0x00a9e0,
-    roughness: 0.34,
-    metalness: 0.28,
-  })
-  const greenStripeMat = new T.MeshStandardMaterial({ color: 0x008c45, roughness: 0.34, metalness: 0.28 })
-  const hlMat = new T.MeshBasicMaterial({ color: 0xfff8de })
-  const tlMat = new T.MeshBasicMaterial({ color: 0xe82a1a })
-
-  const carMats = [sideMat, sideMat, roofMat, underMat, faceMat, faceMat]
   const cars: T.Group[] = []
-
   for (let i = 0; i < 6; i++) {
-    const car = new T.Group()
-    // Centered at car midpoint (local z = 0, front is -Z, rear is +Z)
-    const body = new T.Mesh(new T.BoxGeometry(2.88, 2.86, 19.6), carMats)
-    body.position.set(0, 1.92, 0)
-    body.castShadow = true
-    car.add(body)
-
-    const under = new T.Mesh(new T.BoxGeometry(2.54, 0.52, 18.8), underMat)
-    under.position.set(0, 0.38, 0)
-    car.add(under)
-
-    // Bogies & wheels at local z = -6.8 & +6.8
-    for (const bz of [-6.8, 6.8]) {
-      const bogie = new T.Mesh(new T.BoxGeometry(1.9, 0.42, 2.8), underMat)
-      bogie.position.set(0, 0.42, bz)
-      car.add(bogie)
-    }
-
-    // Dark rubber gangway bellows between coupled cars
-    if (i > 0) {
-      const gangF = new T.Mesh(new T.BoxGeometry(1.88, 2.34, 0.45), underMat)
-      gangF.position.set(0, 1.86, -9.9)
-      car.add(gangF)
-    }
-    if (i < 5) {
-      const gangR = new T.Mesh(new T.BoxGeometry(1.88, 2.34, 0.45), underMat)
-      gangR.position.set(0, 1.86, 9.9)
-      car.add(gangR)
-    }
-
-    // Rooftop AC unit
-    const ac = new T.Mesh(new T.BoxGeometry(1.78, 0.26, 4.9), roofMat)
-    ac.position.set(0, 3.46, 0)
-    car.add(ac)
-
-    // Pantographs on cars 2 & 5
-    if (i === 1 || i === 4) {
-      const panBase = new T.Mesh(new T.BoxGeometry(1.4, 0.14, 1.6), underMat)
-      panBase.position.set(0, 3.44, 4.8)
-      car.add(panBase)
-      const panArm = new T.Mesh(new T.BoxGeometry(0.14, 1.15, 0.14), underMat)
-      panArm.position.set(0, 4.04, 4.8)
-      panArm.rotation.x = 0.45
-      car.add(panArm)
-      const panHead = new T.Mesh(new T.BoxGeometry(1.52, 0.06, 0.28), underMat)
-      panHead.position.set(0, 4.64, 4.8)
-      car.add(panHead)
-    }
-
-    // Sculpted Lead Nose (car 0, local z = -9.85) & Rear Tail (car 5, local z = +9.85)
-    if (i === 0 || i === 5) {
-      const isLead = i === 0
-      const zEnd = isLead ? -9.85 : 9.85
-      const dir = isLead ? -1 : 1
-      const mask = new T.Mesh(new T.BoxGeometry(2.68, 1.62, 0.14), maskMat)
-      mask.position.set(0, 2.28, zEnd + dir * 0.04)
-      car.add(mask)
-      const skirt = new T.Mesh(new T.BoxGeometry(2.64, 0.46, 0.24), underMat)
-      skirt.position.set(0, 0.48, zEnd + dir * 0.08)
-      car.add(skirt)
-      const coupler = new T.Mesh(new T.BoxGeometry(0.42, 0.28, 0.48), underMat)
-      coupler.position.set(0, 0.74, zEnd + dir * 0.26)
-      car.add(coupler)
-      const band = new T.Mesh(new T.BoxGeometry(2.74, 0.34, 0.14), stripeMat)
-      band.position.set(0, 1.12, zEnd + dir * 0.05)
-      car.add(band)
-      if (livery === 'shonan') {
-        const gBand = new T.Mesh(new T.BoxGeometry(2.74, 0.12, 0.15), greenStripeMat)
-        gBand.position.set(0, 1.32, zEnd + dir * 0.05)
-        car.add(gBand)
-      }
-      for (const sx of [-0.96, 0.96]) {
-        const hl = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.08, 12), isLead ? hlMat : tlMat)
-        hl.rotation.x = Math.PI / 2
-        hl.position.set(sx, 2.94, zEnd + dir * 0.1)
-        car.add(hl)
-        const tl = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 0.08, 10), isLead ? tlMat : hlMat)
-        tl.rotation.x = Math.PI / 2
-        tl.position.set(sx, 1.48, zEnd + dir * 0.1)
-        car.add(tl)
-      }
-    }
-
+    const car = createDetailedE233Car(i, 6, livery)
+    car.traverse(o => {
+      if (o instanceof T.Mesh) o.castShadow = true
+    })
     scene.add(car)
     cars.push(car)
   }
   return cars
+}
+
+// Exact station-grade HDR TSL Sky Dome (using public/sunrise.ktx2 & public/summer.ktx2!)
+function createHdrSkyDome(
+  sunrisePanorama: T.Texture,
+  summerPanorama: T.Texture,
+  skyWeightsU: any
+) {
+  const sunNode = uniform(sunDir)
+  const dir = varying(positionGeometry, 'vDriveSkyDir')
+  const material = new NodeMaterial()
+  material.side = T.BackSide
+  material.depthWrite = false
+  material.fog = false
+  material.vertexNode = Fn(() => {
+    const viewDir = mat3(cameraViewMatrix).mul(positionGeometry)
+    const p = cameraProjectionMatrix.mul(vec4(viewDir, 1))
+    return vec4(p.xy, p.w.mul(0.9999), p.w)
+  })()
+  material.fragmentNode = Fn(() => {
+    const ray = normalize(dir)
+    const d = distance(ray, sunNode)
+    const w = skyWeightsU // x: day, y: sunset, z: night
+
+    // Sunset (real sunrise.ktx2 HDR panorama)
+    const hdrSunset = max(skyRadianceTSL(sunrisePanorama, sunDir, ray, false), vec3(0))
+    const zenithS = vec3(0.19, 0.4, 0.78)
+    const highS = mix(zenithS, hdrSunset.mul(vec3(0.38, 0.46, 0.65)), 0.71)
+    const horizonS = mix(vec3(0.89, 0.485, 0.232), vec3(0.27, 0.51, 0.85), smoothstep(0.015, 0.52, ray.y))
+    const baseS = mix(horizonS, highS, smoothstep(0.23, 0.57, ray.y))
+    const sunHaloS = vec3(1, 0.465, 0.091).mul(
+      float(0.047).div(d.mul(d).add(0.014)).add(smoothstep(0.007, 0.009, d).oneMinus().mul(22))
+    )
+    const glowS = vec3(1, 0.53, 0.19).mul(min(vec3(0.53), hdrSunset.mul(0.049))).mul(exp(d.mul(-2.9)))
+    const sunsetSky = baseS.add(sunHaloS).add(glowS)
+
+    // Day (real summer.ktx2 HDR panorama)
+    const hdrDay = max(skyRadianceTSL(summerPanorama, summerSun, ray, true), vec3(0))
+    const clouds = smoothstep(0.46, 0.93, hdrDay.r.div(max(0.001, hdrDay.b)))
+    const clearD = mix(vec3(0.14, 0.46, 1.04), vec3(0.022, 0.19, 0.74), smoothstep(0.02, 0.75, ray.y))
+    const blueD = clearD.mul(float(0.67).add(min(2, hdrDay.b).mul(1.34)))
+    const daySky = min(
+      mix(blueD, hdrDay.mul(vec3(1.83, 2.02, 2.26)), clouds).add(
+        vec3(1, 0.96, 0.88).mul(float(0.014).div(d.mul(d).add(0.008)))
+      ),
+      vec3(18)
+    )
+
+    // Night (deep Yokohama navy + warm horizon glow + crisp stars)
+    const nightBase = mix(vec3(0.048, 0.064, 0.11), vec3(0.006, 0.012, 0.032), smoothstep(-0.02, 0.48, ray.y))
+    const cityGlow = vec3(0.16, 0.11, 0.075).mul(exp(max(0, ray.y).mul(-7.5)))
+    const starGrid = floor(ray.mul(260))
+    const starHash = fract(sin(dot(starGrid, vec3(12.9898, 78.233, 37.719))).mul(43758.5453))
+    const star = smoothstep(0.9965, 0.9995, starHash).mul(smoothstep(0.08, 0.35, ray.y)).mul(1.6)
+    const nightSky = nightBase.add(cityGlow).add(vec3(0.82, 0.88, 1).mul(star))
+
+    const sky = daySky.mul(w.x).add(sunsetSky.mul(w.y)).add(nightSky.mul(w.z))
+    return vec4(sky, 1)
+  })()
+  const sky = new T.Mesh(new T.SphereGeometry(1, 48, 24), material)
+  sky.frustumCulled = false
+  sky.renderOrder = 1000
+  return sky
 }
 
 const _bogieF = new T.Vector3()
@@ -259,30 +220,29 @@ export async function startDriveMode() {
   checkTextureSupport(renderer)
   setProgress(30)
 
-  // Load real scanned KTX2 PBR surfaces from public/ (ballast, concrete, corrugated_iron, asphalt!)
-  await loadSurfaces(name => readTexture(name))
+  // Load real scanned KTX2 PBR surfaces + real sunrise/summer HDR sky panoramas from public/!
+  const [sunriseSky, summerSky] = await Promise.all([
+    readTexture('sunrise'),
+    readTexture('summer'),
+    loadSurfaces(name => readTexture(name)),
+  ])
   setProgress(70)
 
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.06, 560)
 
-  const skyTextures: Record<DriveTime, T.CanvasTexture> = {
-    day: createSkyTexture('day'),
-    sunset: createSkyTexture('sunset'),
-    night: createSkyTexture('night'),
-  }
   let driveTime: DriveTime = 'sunset'
-  const skyMat = new T.MeshBasicMaterial({ map: skyTextures[driveTime], side: T.BackSide, fog: false, depthWrite: false })
-  const skyDome = new T.Mesh(new T.SphereGeometry(480, 32, 20), skyMat)
+  const skyWeightsU = uniform(new T.Vector3(0, 1, 0))
+  const skyDome = createHdrSkyDome(sunriseSky, summerSky, skyWeightsU)
   scene.add(skyDome)
 
-  // Generate PMREM environment reflections from the sky dome so steel rails & train chrome shine realistically!
+  // Capture real PMREM environment map from the HDR sky dome
   const pmrem = new PMREMGenerator(renderer)
   const envScene = new T.Scene()
-  envScene.add(new T.Mesh(new T.SphereGeometry(50, 24, 16), skyMat))
+  envScene.add(createHdrSkyDome(sunriseSky, summerSky, uniform(new T.Vector3(0, 1, 0))))
   const envRT = pmrem.fromScene(envScene)
   scene.environment = envRT.texture
-  scene.environmentIntensity = 0.85
+  scene.environmentIntensity = 0.88
   pmrem.dispose()
 
   const fog = new T.Fog(TIME_PALETTES[driveTime].fog, TIME_PALETTES[driveTime].fogNear, TIME_PALETTES[driveTime].fogFar)
@@ -305,12 +265,26 @@ export async function startDriveMode() {
   const headlight = new T.PointLight(0xfff1d0, TIME_PALETTES[driveTime].headlightInt, 85, 1.35)
   scene.add(headlight)
 
+  // Real scanned KTX2 urban asphalt ground (NO MORE pitch-black void!)
+  const asphaltMap = surface('asphalt_02')
+  const asphaltNorm = surface('asphalt_02-normal')
+  asphaltMap.wrapS = asphaltMap.wrapT = T.RepeatWrapping
+  asphaltNorm.wrapS = asphaltNorm.wrapT = T.RepeatWrapping
+  asphaltMap.repeat.set(90, 90)
+  asphaltNorm.repeat.set(90, 90)
   const ground = new T.Mesh(
     new T.PlaneGeometry(1400, 1400),
-    new T.MeshStandardMaterial({ color: 0x262c32, roughness: 0.95 })
+    new T.MeshStandardMaterial({
+      color: 0x6f7270,
+      map: asphaltMap,
+      normalMap: asphaltNorm,
+      normalScale: new T.Vector2(0.8, 0.8),
+      roughness: 0.9,
+    })
   )
   ground.rotation.x = -Math.PI / 2
-  ground.position.y = -4.2
+  ground.position.y = -3.6
+  ground.receiveShadow = true
   scene.add(ground)
 
   // Build Photorealistic PBR Corridor, 7 Stations, Tama River Bridge & CityAtlas Skyline!
@@ -467,8 +441,7 @@ export async function startDriveMode() {
   function setDriveTime(mode: DriveTime) {
     driveTime = mode
     const pal = TIME_PALETTES[mode]
-    skyMat.map = skyTextures[mode]
-    skyMat.needsUpdate = true
+    skyWeightsU.value.set(mode === 'day' ? 1 : 0, mode === 'sunset' ? 1 : 0, mode === 'night' ? 1 : 0)
     fog.color.setHex(pal.fog)
     fog.near = pal.fogNear
     fog.far = pal.fogFar
@@ -477,9 +450,9 @@ export async function startDriveMode() {
     hemi.color.setHex(pal.hemiSky)
     hemi.groundColor.setHex(pal.hemiGnd)
     hemi.intensity = pal.hemiInt
-    for (const m of world.bldgMaterials) m.emissiveIntensity = pal.bldgEmissive
+    for (const m of world.bldgMaterials) m.emissiveIntensity = mode === 'day' ? 0.0 : mode === 'sunset' ? 0.45 : 1.15
     headlight.intensity = pal.headlightInt
-    scene.environmentIntensity = mode === 'night' ? 0.3 : 0.85
+    scene.environmentIntensity = mode === 'night' ? 0.3 : 0.88
     renderer.toneMappingExposure = pal.exposure
     elTimeBtn.textContent = mode === 'day' ? 'Day' : mode === 'sunset' ? 'Sunset' : 'Night'
   }
@@ -698,9 +671,8 @@ export async function startDriveMode() {
     cabRig.leverPivot.rotation.x = T.MathUtils.lerp(cabRig.leverPivot.rotation.x, -notch * 0.09, 0.22)
     cabRig.wiperPivot.rotation.z = -0.52 + Math.sin(now * 0.0018) * (v > 2 ? 0.015 : 0)
 
-    // Keep sky dome, ground, moving shadow sun, and headlight centered on the train
-    skyDome.position.copy(ts.pos)
-    ground.position.set(ts.pos.x, -4.2, ts.pos.z)
+    // Keep ground, moving shadow sun, and headlight centered on the train (skyDome is view-space!)
+    ground.position.set(ts.pos.x, -3.6, ts.pos.z)
     const pal = TIME_PALETTES[driveTime]
     sun.position.set(ts.pos.x + pal.sunOffset[0], ts.pos.y + pal.sunOffset[1], ts.pos.z + pal.sunOffset[2])
     sun.target.position.copy(ts.pos)

@@ -102,66 +102,100 @@ export function createPlatformTileTexture() {
   )
 }
 
-export function createBuildingFacadeTextures(litNight: boolean) {
-  const colorTex = makeTex(
-    512,
-    512,
-    c => {
-      c.fillStyle = '#5c646d'
-      c.fillRect(0, 0, 512, 512)
-      // Horizontal floor slabs & vertical mullions
-      let seed = 9001
-      const rnd = () => {
-        seed = (seed * 48271) % 2147483647
-        return (seed - 1) / 2147483646
-      }
-      for (let row = 0; row < 16; row++) {
-        const y = row * 32
-        c.fillStyle = '#484f57'
-        c.fillRect(0, y, 512, 7)
-        for (let col = 0; col < 12; col++) {
-          const x = col * 42 + 6
-          const lit = rnd() > (litNight ? 0.42 : 0.72)
-          c.fillStyle = lit ? (rnd() > 0.35 ? '#f5dca8' : '#d2ecff') : '#1c2630'
-          c.fillRect(x, y + 9, 32, 19)
-          // Subtle glass reflection diagonal
-          if (!lit) {
-            c.fillStyle = 'rgba(130,165,195,0.18)'
-            c.fillRect(x + 2, y + 11, 14, 7)
-          }
-        }
-      }
-    },
-    { repeatX: 1, repeatY: 2 }
-  )
+// Realistic Japanese concrete/tile manshon & office building facade textures
+// (solid concrete corner piers, spandrel bands, recessed dark reflective glass,
+// and sparse realistic warm interior lights — NO neon yellow grid!)
+export function createBuildingFacadeTextures(_litNight: boolean) {
+  const palettes = [
+    { wall: '#8f8c84', spandrel: '#75726b', mullion: '#4d4c48' }, // warm grey concrete
+    { wall: '#a89f91', spandrel: '#8b8274', mullion: '#5a554c' }, // beige Tokyo manshon tile
+    { wall: '#6c737a', spandrel: '#555c63', mullion: '#393f45' }, // modern slate office tower
+  ]
+  return palettes.map((pal, pIdx) => {
+    let seed = 4099 + pIdx * 7919
+    const rnd = () => {
+      seed = (seed * 48271) % 2147483647
+      return (seed - 1) / 2147483646
+    }
 
-  const emissiveTex = makeTex(
-    512,
-    512,
-    c => {
-      c.fillStyle = '#000000'
-      c.fillRect(0, 0, 512, 512)
-      let seed = 9001
-      const rnd = () => {
-        seed = (seed * 48271) % 2147483647
-        return (seed - 1) / 2147483646
-      }
-      for (let row = 0; row < 16; row++) {
-        const y = row * 32
-        for (let col = 0; col < 12; col++) {
-          const x = col * 42 + 6
-          const lit = rnd() > 0.42
-          const warm = rnd() > 0.35
-          if (lit) {
-            c.fillStyle = warm ? '#ffcf82' : '#bfe4ff'
-            c.fillRect(x, y + 9, 32, 19)
+    const colorTex = makeTex(
+      512,
+      512,
+      c => {
+        c.fillStyle = pal.wall
+        c.fillRect(0, 0, 512, 512)
+        // Subtle concrete weathering noise
+        for (let i = 0; i < 3200; i++) {
+          const d = Math.floor((rnd() - 0.5) * 18)
+          c.fillStyle = d > 0 ? `rgba(255,255,255,0.04)` : `rgba(0,0,0,0.05)`
+          c.fillRect(rnd() * 512, rnd() * 512, 2 + rnd() * 6, 2 + rnd() * 4)
+        }
+        // Horizontal concrete spandrel floor slabs & balcony shadows
+        for (let row = 0; row < 10; row++) {
+          const y = row * 51.2
+          c.fillStyle = pal.spandrel
+          c.fillRect(0, y, 512, 18)
+          c.fillStyle = 'rgba(0,0,0,0.18)'
+          c.fillRect(0, y + 18, 512, 3)
+
+          // Recessed window bays with solid concrete side piers
+          for (let col = 0; col < 6; col++) {
+            const x = 22 + col * 80
+            // Deep recessed shadow frame
+            c.fillStyle = pal.mullion
+            c.fillRect(x - 2, y + 20, 60, 28)
+            // Dark reflective Japanese office/apartment glass
+            const tint = 28 + Math.floor(rnd() * 14)
+            c.fillStyle = `rgb(${tint},${tint + 7},${tint + 14})`
+            c.fillRect(x, y + 22, 56, 24)
+            // Subtle sky sheen on upper glass
+            c.fillStyle = 'rgba(175,205,230,0.12)'
+            c.fillRect(x + 2, y + 23, 52, 8)
+            // Vertical window sash divider
+            c.fillStyle = pal.mullion
+            c.fillRect(x + 27, y + 22, 2, 24)
           }
         }
-      }
-    },
-    { repeatX: 1, repeatY: 2 }
-  )
-  return { colorTex, emissiveTex }
+        // Solid concrete corner pilasters on left & right edges
+        c.fillStyle = pal.wall
+        c.fillRect(0, 0, 18, 512)
+        c.fillRect(494, 0, 18, 512)
+      },
+      { repeatX: 1, repeatY: 2 }
+    )
+
+    // Sparse, realistic warm interior lights (only ~16% of rooms lit!)
+    let eSeed = 4099 + pIdx * 7919
+    const eRnd = () => {
+      eSeed = (eSeed * 48271) % 2147483647
+      return (eSeed - 1) / 2147483646
+    }
+    const emissiveTex = makeTex(
+      512,
+      512,
+      c => {
+        c.fillStyle = '#000000'
+        c.fillRect(0, 0, 512, 512)
+        for (let row = 0; row < 10; row++) {
+          const y = row * 51.2
+          for (let col = 0; col < 6; col++) {
+            const x = 22 + col * 80
+            const r = eRnd()
+            if (r > 0.82) {
+              const warm = eRnd() > 0.3
+              c.fillStyle = warm ? '#ffcf86' : '#cbe8ff'
+              c.fillRect(x + 2, y + 24, 52, 20)
+              // Curtain / mullion break so it looks like a real room
+              c.fillStyle = '#000000'
+              c.fillRect(x + 27, y + 22, 2, 24)
+            }
+          }
+        }
+      },
+      { repeatX: 1, repeatY: 2 }
+    )
+    return { colorTex, emissiveTex }
+  })
 }
 
 export function createSkyTexture(mode: 'day' | 'sunset' | 'night') {

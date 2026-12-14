@@ -247,6 +247,28 @@ async function buildTrainMesh(scene:T.Scene,probes:T.Data3DTexture,livery:Livery
   return cars
 }
 
+// Reusable photorealistic E233 car builder for Drive Mode (exact station-grade detail!)
+export function createDetailedE233Car(
+  carIndex: number,
+  totalCars: number,
+  style: 'shonan' | 'keihin'
+): T.Group {
+  const livery: Livery = {
+    ...(style === 'shonan' ? tokaidoNorthLivery : keihinLivery),
+    cars: totalCars,
+  }
+  const art = screens(livery)
+  const car = new T.Group()
+  // In train.ts, lead cab (i=0) faces +Z; rotate 180 deg around Y so local -Z is forward!
+  const inner = new T.Group()
+  inner.rotation.y = Math.PI
+  carriage(inner, carIndex, art, livery)
+  // Raise so wheel bottoms sit cleanly on the rail crown (rail crown y = +0.145, wheel bottom in carriage is y = -1.096)
+  inner.position.y = 1.24
+  car.add(inner)
+  return car
+}
+
 export async function passingTrain(scene:T.Scene,probes:T.Data3DTexture) {
   if (isKawasaki()) {
     // Kawasaki Tōkaidō Line:
