@@ -655,6 +655,12 @@ export async function startDriveMode() {
       v = v > 0 || accel > drag ? Math.max(0, Math.min(115 / 3.6, v + (accel - drag) * dt)) : 0
       s = Math.min(ROUTE_TOTAL_M + 15, s + v * dt)
 
+      // Auto-advance to the next upcoming station if the train passes > 25m beyond current target
+      while (nextIdx < ROUTE_STATIONS.length - 1 && s > ROUTE_STATIONS[nextIdx].km + 25) {
+        nextIdx++
+        stopGradeText = ''
+      }
+
       oncomingS -= (26 + simSpeed * 2) * dt
       if (oncomingS < s - 180) oncomingS = s + 480 + Math.random() * 240
     }
