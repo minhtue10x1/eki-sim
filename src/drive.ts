@@ -14,7 +14,7 @@ import {
   trackPoint,
 } from './driveRoute'
 import { DriveAudio } from './driveAudio'
-import { CabDisplays } from './driveTextures'
+import { CabDisplays, PassengerDisplays } from './driveTextures'
 import { buildPassengerInterior, buildTokyoCab } from './driveInterior'
 import { buildDriveWorld } from './driveWorld'
 import { createDetailedE233Car } from './train'
@@ -207,6 +207,7 @@ export async function startDriveMode() {
 
   const audio = new DriveAudio()
   const displays = new CabDisplays()
+  const passengerDisplays = new PassengerDisplays()
 
   const renderer = new WebGPURenderer({ canvas, antialias: true })
   await renderer.init()
@@ -302,8 +303,12 @@ export async function startDriveMode() {
   const cabRig = buildTokyoCab(displays)
   leadAnchor.add(cabRig.group)
 
-  const interiorGroup = buildPassengerInterior()
+  const interiorRig = buildPassengerInterior(passengerDisplays)
+  const interiorGroup = interiorRig.group
   leadAnchor.add(interiorGroup)
+
+  let doorSlide = 1 // 1 = open, 0 = closed
+  let strapSway = 0
 
   // --- Simulation State ---
   let s = 0
@@ -637,6 +642,7 @@ export async function startDriveMode() {
       } else notch = 0
     }
 
+    let curAccel = 0
     if (dt > 0) {
       let accel = 0
       if (doorsOpen) accel = v > 0 ? -1.8 : 0
@@ -652,7 +658,9 @@ export async function startDriveMode() {
         accel = T.MathUtils.lerp(accel, -Math.min(1.45, idealDecel), 0.35)
       }
       const drag = 0.012 + 0.00018 * v * v + grade * 0.0098
+      const prevV = v
       v = v > 0 || accel > drag ? Math.max(0, Math.min(115 / 3.6, v + (accel - drag) * dt)) : 0
+      curAccel = (v - prevV) / Math.max(0.001, dt)
       s = Math.min(ROUTE_TOTAL_M + 15, s + v * dt)
 
       // Auto-advance to the next upcoming station if the train passes > 25m beyond current target
@@ -676,6 +684,19 @@ export async function startDriveMode() {
 
     cabRig.leverPivot.rotation.x = T.MathUtils.lerp(cabRig.leverPivot.rotation.x, -notch * 0.09, 0.22)
     cabRig.wiperPivot.rotation.z = -0.52 + Math.sin(now * 0.0018) * (v > 2 ? 0.015 : 0)
+
+    // Reactive Cab pilot lamps: [0] 戸閉 Door-Closed (green when closed), [1] 回生 Brake (amber when braking)
+    cabRig.lampMats[0].color.setHex(doorsOpen ? 0x1e2b24 : 0x22c55e)
+    cabRig.lampMats[1].color.setHex(notch < 0 && v > 0.5 ? 0xf5a623 : 0x332818)
+
+    // Smoothly animate right-side sliding passenger doors & inertia-swaying hanging straps (吊り革)
+    doorSlide = T.MathUtils.lerp(doorSlide, doorsOpen ? 1 : 0, Math.min(1, rawDt * 4.5))
+    for (const leaf of interiorRig.rightDoorLeaves) {
+      leaf.mesh.position.z = leaf.baseZ + leaf.dir * doorSlide * 0.58
+    }
+    const targetStrap = T.MathUtils.clamp(curAccel * 0.12 + Math.sin(now * 0.003) * Math.min(0.035, v * 0.0014), -0.22, 0.22)
+    strapSway = T.MathUtils.lerp(strapSway, targetStrap, Math.min(1, rawDt * 6))
+    for (const piv of interiorRig.strapPivots) piv.rotation.x = strapSway
 
     // Keep ground, moving shadow sun, and headlight centered on the train (skyDome is view-space!)
     ground.position.set(ts.pos.x, -3.6, ts.pos.z)
@@ -722,6 +743,7 @@ export async function startDriveMode() {
     if (now - lastLcdUpdate > 66) {
       lastLcdUpdate = now
       displays.update({ speedKmh, limitKmh, notch, doorsOpen, nextStation: targetSt, distToStop, autoRide })
+      passengerDisplays.update(ROUTE_STATIONS, nextIdx, doorsOpen, distToStop)
       if (!elRouteModal.hidden) renderRouteModal()
     }
 

@@ -620,6 +620,185 @@ export function createLinoleumTexture() {
   )
 }
 
+export function createCabConsoleTexture() {
+  return makeTex(256, 256, c => {
+    c.fillStyle = '#1f252d'
+    c.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 5000; i++) {
+      const v = 24 + Math.floor(Math.random() * 24)
+      c.fillStyle = `rgba(${v},${v + 4},${v + 9},0.42)`
+      c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2)
+    }
+  })
+}
+
+export function createPrioritySeatTexture() {
+  return makeTex(
+    256,
+    256,
+    c => {
+      c.fillStyle = '#244a7c'
+      c.fillRect(0, 0, 256, 256)
+      for (let i = 0; i < 5000; i++) {
+        const pick = Math.random()
+        c.fillStyle = pick > 0.7 ? '#3463a0' : pick > 0.35 ? '#1c3b66' : '#8a2f3a'
+        c.fillRect(Math.random() * 256, Math.random() * 256, 3, 2)
+      }
+      c.fillStyle = 'rgba(255,255,255,0.14)'
+      for (let x = 24; x < 256; x += 64) {
+        c.beginPath()
+        c.arc(x, 128, 12, 0, Math.PI * 2)
+        c.fill()
+      }
+    },
+    { repeatX: 2, repeatY: 1 }
+  )
+}
+
+export function createDoorMatTexture() {
+  return makeTex(256, 128, c => {
+    c.fillStyle = '#eab628'
+    c.fillRect(0, 0, 256, 128)
+    c.fillStyle = '#c99616'
+    for (let y = 12; y < 120; y += 18) {
+      for (let x = 12; x < 248; x += 18) {
+        c.beginPath()
+        c.arc(x, y, 4.2, 0, Math.PI * 2)
+        c.fill()
+      }
+    }
+    c.strokeStyle = '#8f690c'
+    c.lineWidth = 4
+    c.strokeRect(4, 4, 248, 120)
+  })
+}
+
+export function createHangingAdTexture(variant: number) {
+  const ads: [string, string, string, string, string][] = [
+    ['LAZONA 川崎プラザ', 'AUTUMN FAIR · 駅直結', '#f6f2e8', '#d95b16', '#24292e'],
+    ['横浜みなとみらい', 'BAYSIDE CRUISE & VIEW', '#0f2c4c', '#58c4f6', '#ffffff'],
+    ['鎌倉・江ノ島', '週末きっぷで行く古都の旅', '#f4f0e4', '#1f7a4c', '#1e2420'],
+    ['JR EAST  Suica', 'タッチでスムーズ、毎日をもっと便利に', '#e8f5ec', '#0f8c46', '#16281e'],
+  ]
+  const [title, sub, bg, accent, ink] = ads[variant % ads.length]
+  const tex = makeTex(512, 320, c => {
+    c.fillStyle = bg
+    c.fillRect(0, 0, 512, 320)
+    c.fillStyle = accent
+    c.fillRect(0, 0, 512, 42)
+    c.fillRect(0, 286, 512, 34)
+    c.fillStyle = '#ffffff'
+    c.font = '700 18px Arial, "Yu Gothic", sans-serif'
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.fillText('JR EAST TRAIN CHANNEL', 256, 22)
+    c.fillStyle = ink
+    c.font = '900 46px "Yu Gothic", Meiryo, sans-serif'
+    c.fillText(title, 256, 134)
+    c.fillStyle = accent
+    c.font = '700 24px "Yu Gothic", Arial, sans-serif'
+    c.fillText(sub, 256, 206)
+  })
+  return new T.MeshStandardMaterial({ map: tex, roughness: 0.55, side: T.DoubleSide })
+}
+
+// Live Above-Door JR East E233 Passenger Information LCD (トレインチャンネル)
+export class PassengerDisplays {
+  readonly routeTex: T.CanvasTexture
+  readonly infoTex: T.CanvasTexture
+  private rCtx: CanvasRenderingContext2D
+
+  constructor() {
+    const rCanvas = document.createElement('canvas')
+    rCanvas.width = 512
+    rCanvas.height = 256
+    this.rCtx = rCanvas.getContext('2d')!
+    this.routeTex = new T.CanvasTexture(rCanvas)
+    this.routeTex.colorSpace = T.SRGBColorSpace
+
+    this.infoTex = makeTex(512, 256, c => {
+      c.fillStyle = '#0e1d2e'
+      c.fillRect(0, 0, 512, 256)
+      c.fillStyle = '#00a9e0'
+      c.fillRect(0, 0, 512, 42)
+      c.fillStyle = '#ffffff'
+      c.font = '700 20px "Yu Gothic", sans-serif'
+      c.textAlign = 'left'
+      c.fillText('JR東日本 トレインチャンネル', 18, 28)
+      c.fillStyle = '#f8fafc'
+      c.font = '700 32px "Yu Gothic", sans-serif'
+      c.fillText('東京・横浜 今日の天気', 28, 102)
+      c.fillStyle = '#ffbe4f'
+      c.beginPath()
+      c.arc(92, 178, 34, 0, Math.PI * 2)
+      c.fill()
+      c.fillStyle = '#ffffff'
+      c.font = '700 44px Consolas, monospace'
+      c.fillText('21°C / 14°C', 156, 172)
+      c.fillStyle = '#94c5e8'
+      c.font = '600 20px "Yu Gothic", sans-serif'
+      c.fillText('晴れ · 降水確率 10%', 156, 212)
+    })
+  }
+
+  update(stations: readonly RouteStation[], nextIdx: number, doorsOpen: boolean, distToStop: number) {
+    const c = this.rCtx
+    const st = stations[Math.min(nextIdx, stations.length - 1)]
+    c.fillStyle = '#f4f6f8'
+    c.fillRect(0, 0, 512, 256)
+    // Top JR East header bar
+    c.fillStyle = '#182430'
+    c.fillRect(0, 0, 512, 86)
+    c.fillStyle = st.accentHex
+    c.fillRect(0, 82, 512, 6)
+
+    c.fillStyle = '#94a8b8'
+    c.font = '700 16px Arial, "Yu Gothic", sans-serif'
+    c.textAlign = 'left'
+    c.fillText(doorsOpen ? 'ただいま停車中 · NOW STOPPING' : 'つぎは · NEXT', 20, 26)
+    c.fillStyle = '#ffffff'
+    c.font = '900 38px "Yu Gothic", Meiryo, sans-serif'
+    c.fillText(`${st.ja}  ${st.en}`, 20, 66)
+
+    // Right side distance / doors open pill
+    c.fillStyle = doorsOpen ? '#e67e22' : '#0f7a44'
+    c.fillRect(356, 18, 140, 48)
+    c.fillStyle = '#ffffff'
+    c.font = '700 18px "Yu Gothic", Arial, sans-serif'
+    c.textAlign = 'center'
+    c.fillText(
+      doorsOpen ? '右側ドア開' : distToStop >= 1000 ? `${(distToStop / 1000).toFixed(1)} km` : `${Math.round(distToStop)} m`,
+      426,
+      48
+    )
+
+    // 7-station horizontal route line diagram
+    c.fillStyle = '#f68b1e'
+    c.fillRect(38, 152, 436, 12)
+    stations.forEach((sItem, i) => {
+      const x = 44 + (i / (stations.length - 1)) * 424
+      const passed = i < nextIdx
+      const isCur = i === nextIdx
+      c.fillStyle = isCur ? '#ef4444' : passed ? '#94a3b8' : '#ffffff'
+      c.strokeStyle = isCur ? '#ef4444' : '#182430'
+      c.lineWidth = 3
+      c.beginPath()
+      c.arc(x, 158, isCur ? 11 : 8, 0, Math.PI * 2)
+      c.fill()
+      c.stroke()
+
+      c.fillStyle = isCur ? '#c0392b' : passed ? '#94a3b8' : '#182430'
+      c.font = isCur ? '900 17px "Yu Gothic", sans-serif' : '700 15px "Yu Gothic", sans-serif'
+      c.textAlign = 'center'
+      c.fillText(sItem.ja, x, 198)
+      c.font = '600 11px Arial'
+      c.fillText(sItem.code, x, 222)
+    })
+
+    this.routeTex.needsUpdate = true
+  }
+}
+
 // --- LIVE IN-CAB DUAL LCD DISPLAYS (exact tokyo-subway-sim glass cockpit) ---
 export class CabDisplays {
   readonly leftTex: T.CanvasTexture
